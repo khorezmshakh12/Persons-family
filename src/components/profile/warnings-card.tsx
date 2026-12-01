@@ -9,18 +9,23 @@ import { DeleteWarningButton } from './delete-warning-button';
 export async function WarningsCard({
   staffId,
   canManage,
+  canIssue = false,
+  viewerId,
 }: {
   staffId: string;
   /** CEO or Administrative Manager, and not viewing their own profile. */
   canManage: boolean;
+  /** HR (warnings.issue): may issue a warning and take back their own — no punishments. */
+  canIssue?: boolean;
+  viewerId?: string;
 }) {
   const t = await getTranslations('profile.warnings');
   const format = await getFormatter();
 
   const warnings = await sql<
-    { id: string; reason: string; created_at: string; issuer_first_name: string | null; issuer_last_name: string | null }[]
+    { id: string; reason: string; created_at: string; issued_by: string | null; issuer_first_name: string | null; issuer_last_name: string | null }[]
   >`
-    select w.id, w.reason, w.created_at, issuer.first_name as issuer_first_name, issuer.last_name as issuer_last_name
+    select w.id, w.reason, w.created_at, w.issued_by, issuer.first_name as issuer_first_name, issuer.last_name as issuer_last_name
     from staff_warnings w
     left join profiles issuer on issuer.id = w.issued_by
     where w.staff_id = ${staffId}
@@ -33,7 +38,7 @@ export async function WarningsCard({
         <h2 className="font-heading text-lg font-semibold text-au-ink">
           {t('title')}
         </h2>
-        {canManage && <IssueWarningDialog staffId={staffId} />}
+        {(canManage || canIssue) && <IssueWarningDialog staffId={staffId} />}
       </div>
       {warnings.length === 0 ? (
         <p className="text-sm text-au-muted">{t('noWarnings')}</p>
@@ -57,11 +62,15 @@ export async function WarningsCard({
                     </>
                   )}
                 </span>
-                {canManage && (
+                {canManage ? (
                   <span className="flex items-center gap-1">
                     <AssignPunishmentDialog staffId={staffId} warningId={w.id} />
                     <DeleteWarningButton warningId={w.id} label={t('delete')} confirmText={t('deleteConfirm')} />
                   </span>
+                ) : (
+                  canIssue && viewerId && w.issued_by === viewerId && (
+                    <DeleteWarningButton warningId={w.id} label={t('delete')} confirmText={t('deleteConfirm')} />
+                  )
                 )}
               </div>
               <p className="text-sm whitespace-pre-wrap text-au-ink">{w.reason}</p>

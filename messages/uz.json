@@ -1725,6 +1725,8 @@
       "you": "Siz",
       "saved11": "1:1 saqlandi",
       "oneOnOnes": "1:1 uchrashuvlar",
+      "nextOn": "Keyingi suhbat",
+      "nextOnShort": "keyingi: {d}",
       "new": "Yangi",
       "mood": "Kayfiyat",
       "agenda": "Kun tartibi",
@@ -2285,6 +2287,18 @@
         "operations_statsMoney": {
           "name": "Statistika: moliyaviy raqamlar",
           "desc": "Tushum, to'lovlar, to'lov usullari, hisoblangan summa, qarz summasi va Markaz holati"
+        },
+        "warnings_issue": {
+          "name": "Ogohlantirish berish",
+          "desc": "Xodimga ogohlantirish (jarima va bonussiz); CEO'ga xabar boradi"
+        },
+        "people_oneOnOne": {
+          "name": "1:1 suhbatlar",
+          "desc": "Profil › 1:1: suhbat yozuvlari, keyingi suhbat sanasi va yopiq qaydlar"
+        },
+        "pulse_results": {
+          "name": "So'rovnoma natijalari",
+          "desc": "Anonim oylik so'rovnoma: o'rtacha ballar va izohlar"
         }
       }
     },
@@ -4343,6 +4357,7 @@
       "attendance": "Davomat",
       "leave": "Ta’til",
       "hiring": "Ishga olish",
+      "pulse": "So‘rovnoma",
       "me": "Mening profilim",
       "subManager": "Jamoa, tuzilma, yangi xodimlar va 360° profil — barcha bo‘limlar ma’lumoti bir joyda",
       "subStaff": "Profilingiz, onboarding va ta’til so‘rovlari",
@@ -5528,5 +5543,26 @@
     "unknownChat": "noma’lum chat",
     "newsHint": "<b>Hammaga e’lon</b> endi Jamoa hayoti › Yangiliklar’da: «Majburiy o‘qish» belgilansa, Telegram’ga ham boradi va kim o‘qiganini ko‘rasiz.",
     "write": "E’lon yozish"
+  },
+  "pulse": {
+    "title": "Oylik so‘rovnoma",
+    "anon": "Anonim: javobingiz ismingizsiz saqlanadi, natija kamida 3 kishi javob bergach umumiy holda ko‘rinadi.",
+    "q1": "Ishingizdan qanchalik qoniqasiz?",
+    "q2": "Rahbariyat bilan munosabat qanday?",
+    "q3": "Ish yuklamasi me’yordami?",
+    "q4": "Do‘stingizga shu yerda ishlashni tavsiya qilasizmi?",
+    "low": "juda yomon",
+    "high": "a’lo",
+    "commentPh": "Izoh yoki taklif (ixtiyoriy)",
+    "final": "Yuborilgandan keyin o‘zgartirib bo‘lmaydi.",
+    "send": "Yuborish",
+    "sending": "Yuborilmoqda…",
+    "thanks": "Rahmat! Javobingiz qabul qilindi.",
+    "fail": "Yuborib bo‘lmadi",
+    "noData": "Hali javoblar yo‘q.",
+    "answered": "{n} / {total} javob",
+    "tooFew": "Natija kamida {min} ta javobdan keyin ko‘rinadi.",
+    "overall": "Umumiy ball",
+    "comments": "Izohlar"
   }
 }

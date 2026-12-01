@@ -48,6 +48,8 @@ import { TaskFeed } from '@/components/aurora/task-feed';
 import { MonthTop3 } from '@/components/aurora/month-top3';
 import { AttentionPanel } from '@/components/aurora/attention-panel';
 import { can } from '@/lib/permissions';
+import { PulseCard } from '@/components/hr/pulse';
+import { tashkentMonthKey } from '@/lib/time';
 
 // User-specific and RLS-scoped — never attempt to prerender this route.
 export const dynamic = 'force-dynamic';
@@ -385,6 +387,13 @@ async function NewsSliderSection() {
   );
 }
 
+/** Anonymous monthly survey — everyone but the CEO, until answered (owner, 2026-12-01). */
+async function PulseSection({ userId, role }: { userId: string; role: string }) {
+  if (can(role, 'company.overview')) return null;
+  const done = await sql`select 1 from pulse_done where month = ${tashkentMonthKey()} and user_id = ${userId}`.catch(() => [1]);
+  return done.length ? null : <PulseCard />;
+}
+
 async function ActivitySection({ viewer }: { viewer: Viewer }) {
   const items = await loadActivity(viewer);
   return <ActivityFeed items={items} href={can(viewer.role, 'company.overview') ? '/staff' : '/profile'} />;
@@ -443,6 +452,9 @@ export default async function DashboardPage() {
         <aside className="grid min-w-0 grid-cols-1 gap-[18px] lg:grid-cols-2 xl:col-span-4 xl:grid-cols-1">
           <Reveal fallback={null}>
             <BpointReminderSection userId={user!.id} />
+          </Reveal>
+          <Reveal fallback={null}>
+            <PulseSection userId={user!.id} role={profile!.role} />
           </Reveal>
           <Reveal fallback={<CardSkeleton className="min-h-[220px]" />}>
             <RoleChecklistSection userId={user!.id} role={viewer.role} />

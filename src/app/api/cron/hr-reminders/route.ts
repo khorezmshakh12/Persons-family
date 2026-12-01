@@ -6,12 +6,17 @@ import { notifyUsers } from '@/lib/telegram';
 import { addDaysToKey, tashkentDayKey } from '@/lib/time';
 import { EMPTY_ROADMAP, stagePhases, type GrowthRoadmap, type StageReview } from '@/lib/hr-growth';
 import { fmtDayKey } from '@/lib/hr-leave';
+import { celebrationPost, celebrationsOn } from '@/lib/hr-celebrations';
+import { broadcastNews } from '@/lib/news-delivery';
+import { bumpSignal } from '@/lib/gcp/firestoreAdmin';
 
 // HR eslatmalari (har kuni 09:00 Toshkent):
 //  - Roadmap: joriy bosqich muddatiga ≤ 3 kun qolganda va muddat o'tganda
 //    xodimga bir martadan (hr_growth.reminded = {stageId: "<due>:soon|late"}).
 //  - Tasdiq kutayotganlar: CEO'ga roadmap bosqichlari + lavozim so'rovlari,
 //    ta'til tasdiqlovchilarga 1 kundan ortiq kutayotgan ta'til so'rovlari.
+//  - Tug'ilgan kun / ish yilligi: Jamoa hayotiga bitta post + Telegram.
+//  - 1:1: keyingi suhbat kuni ertalab suhbat egasiga eslatma.
 //
 // Cloud Scheduler:
 //   gcloud scheduler jobs create http hr-reminders \
@@ -77,7 +82,46 @@ async function handle(req: NextRequest): Promise<Response> {
     await notifyUsers('task', await holders(CAP_ROLES['leave.review']), `🌴 HR: ${leave} ta ta’til so‘rovi 1 kundan beri javob kutmoqda.`, { href: '/hr?tab=leave' }).catch(() => {});
   }
 
-  return NextResponse.json({ ok: true, growthSent, stages, positions, leave });
+  // 3) Birthdays and work anniversaries → one Jamoa hayoti post a day
+  //    (auto_key makes a second run a no-op) + Telegram (owner, 2026-12-01).
+  let celebrated = 0;
+  const people = await sql<{ name: string; dob: string | null; hire: string | null }[]>`
+    select trim(concat(first_name, ' ', last_name)) as name, date_of_birth::text as dob, hire_date::text as hire
+    from profiles where is_active`;
+  const post = celebrationPost(celebrationsOn(today, people));
+  if (post) {
+    const [author] = await sql<{ id: string }[]>`
+      select p.id from profiles p
+      where p.is_active and (p.role in ('hr_manager', 'ceo') or exists (select 1 from profile_roles r where r.user_id = p.id and r.role in ('hr_manager', 'ceo')))
+      order by (p.role = 'hr_manager' or exists (select 1 from profile_roles r where r.user_id = p.id and r.role = 'hr_manager')) desc
+      limit 1`;
+    if (author) {
+      const [row] = await sql<{ id: string }[]>`
+        insert into company_news (title, content, created_by, category, auto_key)
+        values (${post.title}, ${post.content}, ${author.id}, 'general', ${`celebrate:${today}`})
+        on conflict (auto_key) where auto_key is not null do nothing
+        returning id`;
+      if (row) {
+        await broadcastNews(row.id).catch(() => {});
+        await bumpSignal('board_signals/company_news').catch(() => {});
+        celebrated = 1;
+      }
+    }
+  }
+
+  // 4) 1:1 — the lead is reminded on the morning of the next meeting, once.
+  const due = await sql<{ lead_id: string; staff_id: string; name: string }[]>`
+    update one_on_ones o set next_reminded_on = ${today}::date
+    from profiles s, profiles l
+    where o.next_on = ${today}::date and o.next_reminded_on is null
+      and s.id = o.staff_id and s.is_active and l.id = o.lead_id and l.is_active
+    returning o.lead_id, o.staff_id, trim(concat(s.first_name, ' ', s.last_name)) as name`;
+  const pairs = new Map(due.map((d) => [`${d.lead_id}:${d.staff_id}`, d]));
+  for (const d of pairs.values()) {
+    await notifyUsers('task', [d.lead_id], `🗓 Bugun ${d.name} bilan 1:1 suhbat rejalashtirilgan.`, { href: `/profile/${d.staff_id}?tab=people` }).catch(() => {});
+  }
+
+  return NextResponse.json({ ok: true, growthSent, stages, positions, leave, celebrated, oneOnOnes: pairs.size });
 }
 
 export const GET = withCronLog('hr-reminders', handle);

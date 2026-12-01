@@ -18,7 +18,9 @@ import { HiringView, LeaveView } from '@/components/hr/leave-hiring';
 import { loadLeave, loadVacancies } from '@/lib/hr-leave-data';
 import { loadGrowthPlan, loadGrowthTeam } from '@/lib/hr-growth-data';
 import { roleLabel } from '@/lib/roles';
-import { tashkentDayKey } from '@/lib/time';
+import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { PulseResults } from '@/components/hr/pulse';
+import { summarizePulse, type PulseRow } from '@/lib/pulse';
 import { cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +31,7 @@ const DEPTS: Department[] = ['top', 'acad', 'com', 'ops', 'fin', 'hr'];
  * HR hub — all native. Leave and hiring moved off Core on 2026-11-21 (the
  * month-end bonus lives in Finance).
  */
-type Tab = HrTab | 'leave' | 'hiring' | 'attendance' | 'roadmap' | 'growth';
+type Tab = HrTab | 'leave' | 'hiring' | 'attendance' | 'roadmap' | 'growth' | 'pulse';
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string; day?: string; v?: string; person?: string; stage?: string }> }) {
   const { tab: tabParam, day: dayParam, v: viewParam, person: personParam, stage: stageParam } = await searchParams;
@@ -43,6 +45,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const taskStats = overview || (!!profile && canFor(profile, 'tasks.monitor'));
   // Davomat — CEO, COO and Admin Manager only (SECTION_ROLES.attendance).
   const marksAttendance = !!profile && canSeeFor(profile, 'attendance');
+  // Anonim so'rovnoma natijalari (owner, 2026-12-01).
+  const pulseResults = !!profile && canFor(profile, 'pulse.results');
 
   const allTabs: { k: Tab; n: string }[] = isManager
     ? [
@@ -55,6 +59,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         { k: 'attendance', n: 'attendance' },
         { k: 'leave', n: 'leave' },
         { k: 'hiring', n: 'hiring' },
+        { k: 'pulse', n: 'pulse' },
       ]
     : [
         { k: 'people', n: 'me' },
@@ -69,6 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const tabs = allTabs
     .filter((t) => t.k !== 'attendance' || marksAttendance)
     .filter((t) => t.k !== 'hiring' || hiring)
+    .filter((t) => t.k !== 'pulse' || pulseResults)
     .filter((t) => hrOpen || t.k === 'roadmap' || t.k === 'growth' || t.k === 'leave');
   const tab = (tabs.some((t) => t.k === tabParam) ? tabParam : tabs[0].k) as Tab;
   const today = tashkentDayKey();
@@ -86,6 +92,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const stats = tab === 'analytics' && taskStats ? await loadEmployeeTaskStats({ hideLeadership: !overview }) : null;
   const [myLeave, teamLeave] = tab === 'leave' && profile ? await Promise.all([loadLeave(profile.id), leaveReviewer ? loadLeave() : Promise.resolve(null)]) : [[], null];
   const vacancies = tab === 'hiring' && hiring ? await loadVacancies() : null;
+  const pulse = tab === 'pulse' && pulseResults
+    ? await Promise.all([
+        sql<PulseRow[]>`select month, q1, q2, q3, q4, comment from pulse_responses where month >= ${addDaysToKey(today, -370).slice(0, 7)}`.catch(() => [] as PulseRow[]),
+        sql<{ n: number }[]>`select count(*)::int as n from profiles where is_active and role <> 'ceo'`.catch(() => [{ n: 0 }]),
+      ])
+    : null;
 
   // HR rivojlanish yo'li (barcha xodimlar) — lavozim pog'onasi + o'z so'rovlari;
   // CEO uchun tasdiqlash navbati.
@@ -171,6 +183,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         {tab === 'leave' && profile && (
           <div className="pb-8">
             <LeaveView mine={myLeave} team={teamLeave} meId={profile.id} isCeo={overview} today={today} />
+          </div>
+        )}
+        {pulse && (
+          <div className="pb-8">
+            <PulseResults months={summarizePulse(pulse[0])} staffCount={pulse[1][0]?.n ?? 0} />
           </div>
         )}
         {vacancies && (

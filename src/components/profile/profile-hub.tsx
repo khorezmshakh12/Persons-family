@@ -591,7 +591,7 @@ export function PeopleTab({
 }) {
   const router = useRouter();
   const [meetings, setMeetings] = useState(initial);
-  const [form, setForm] = useState<{ id?: string; heldOn: string; agenda: string; notes: string; mood: number | null } | null>(null);
+  const [form, setForm] = useState<{ id?: string; heldOn: string; agenda: string; notes: string; mood: number | null; nextOn: string | null } | null>(null);
   const [notes, setNotes] = useState(initialNotes ?? []);
   const [note, setNote] = useState('');
   const [busy, start] = useTransition();
@@ -602,7 +602,7 @@ export function PeopleTab({
     start(async () => {
       const res = await saveOneOnOneAction({ staffId, ...form });
       if (res.error !== undefined) return void toast.error(errText(res.error));
-      const row: OneOnOne = { id: res.id, held_on: form.heldOn, agenda: form.agenda, notes: form.notes, mood: form.mood, lead: t('you'), task_ids: [] };
+      const row: OneOnOne = { id: res.id, held_on: form.heldOn, agenda: form.agenda, notes: form.notes, mood: form.mood, lead: t('you'), task_ids: [], next_on: form.nextOn };
       setMeetings([row, ...meetings.filter((m) => m.id !== res.id)].sort((a, b) => (a.held_on < b.held_on ? 1 : -1)));
       setForm(null);
       toast.success(t('saved11'));
@@ -636,7 +636,7 @@ export function PeopleTab({
         i={0}
         action={
           isLead && !form ? (
-            <button className={BTN_PRIMARY} onClick={() => setForm({ heldOn: today, agenda: '', notes: '', mood: null })}>
+            <button className={BTN_PRIMARY} onClick={() => setForm({ heldOn: today, agenda: '', notes: '', mood: null, nextOn: null })}>
               <Plus className="size-3.5" /> {t('new')}
             </button>
           ) : undefined
@@ -653,6 +653,16 @@ export function PeopleTab({
                   </button>
                 ))}
               </span>
+              <label className="flex items-center gap-1.5 text-xs text-au-muted">
+                {t('nextOn')}
+                <input
+                  type="date"
+                  value={form.nextOn ?? ''}
+                  min={form.heldOn}
+                  onChange={(e) => setForm({ ...form, nextOn: e.target.value || null })}
+                  className={cn(INPUT, 'h-8 w-auto text-sm')}
+                />
+              </label>
             </div>
             <textarea value={form.agenda} onChange={(e) => setForm({ ...form, agenda: e.target.value })} rows={2} placeholder={t('agenda')} className={cn(INPUT, 'py-2 text-sm')} />
             <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={4} placeholder={t('notesPh')} className={cn(INPUT, 'py-2 text-sm')} />
@@ -676,9 +686,10 @@ export function PeopleTab({
                   <b className="text-sm tabular-nums">{m.held_on}</b>
                   {m.mood && <span title={t('mood')}>{MOOD[m.mood]}</span>}
                   <span className="text-[11px] text-au-muted">{m.lead}</span>
+                  {m.next_on && <span className="text-[11px] text-au-muted">· {t('nextOnShort', { d: m.next_on })}</span>}
                   {isLead && (
                     <span className="ml-auto flex gap-1">
-                      <button className="text-au-muted hover:text-au-ink" onClick={() => setForm({ id: m.id, heldOn: m.held_on, agenda: m.agenda, notes: m.notes, mood: m.mood })} aria-label={t('edit')}>
+                      <button className="text-au-muted hover:text-au-ink" onClick={() => setForm({ id: m.id, heldOn: m.held_on, agenda: m.agenda, notes: m.notes, mood: m.mood, nextOn: m.next_on })} aria-label={t('edit')}>
                         <Pencil className="size-3.5" />
                       </button>
                       <button className="text-au-muted hover:text-au-bad" onClick={() => del(m.id)} aria-label={t('delete')}>
