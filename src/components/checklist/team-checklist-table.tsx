@@ -320,7 +320,7 @@ function ItemList({
   );
 }
 
-function NoteList({ notes, viewerId, compact }: { notes: ChecklistFeedback[]; viewerId?: string; compact?: boolean }) {
+export function NoteList({ notes, viewerId, compact }: { notes: ChecklistFeedback[]; viewerId?: string; compact?: boolean }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const t = useTranslations('cl.team');
@@ -359,7 +359,7 @@ function NoteList({ notes, viewerId, compact }: { notes: ChecklistFeedback[]; vi
 
 const FEEDBACK_ERR: Record<string, string> = { forbidden: 'eForbidden', self: 'eSelf', day: 'eDay', invalid: 'eInvalid' };
 
-function NoteForm({
+export function NoteForm({
   userId,
   day,
   templateId,

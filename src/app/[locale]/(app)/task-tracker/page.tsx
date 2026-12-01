@@ -96,7 +96,7 @@ export default async function TaskTrackerPage({
           mine:
             tab === 'mine' ? (
               <div className="flex flex-col gap-4">
-                <MyFeedback items={myFeedback} />
+                <MyFeedback items={myFeedback} userId={profile.id} today={today} canNote={canFor(profile, 'checklist.feedback')} />
                 {checklist}
               </div>
             ) : null,

@@ -220,7 +220,8 @@ export const CAP_ROLES: Record<Capability, readonly Role[]> = {
   // beriladi (HR, owner 2026-11-13).
   'selfDev.viewAll': ['ceo'],
   'issues.manage': [...LEADERSHIP, 'operations_manager', 'it_developer'],
-  'news.publish': [...LEADERSHIP, 'admin_manager', 'event_manager', 'commercial_director'],
+  // HR ham Jamoa hayotiga xabar / tadbir joylaydi (owner, 2026-12-01).
+  'news.publish': [...LEADERSHIP, 'admin_manager', 'event_manager', 'commercial_director', 'hr_manager'],
   'market.manage': [...LEADERSHIP, 'admin_manager'],
   'academic.viewAll': [...LEADERSHIP, 'academic_director', 'head_teacher'],
   'academic.manage': ['ceo', 'academic_director'],

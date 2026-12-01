@@ -32,7 +32,8 @@ export async function addChecklistFeedbackAction(input: {
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) return { error: 'invalid' };
   const { userId, day, templateId, body } = parsed.data;
-  if (userId === user.id) return { error: 'self' };
+  // O'z checklistiga yozilgan izoh — eslatma; xabar yuborilmaydi (owner, 2026-12-01).
+  const self = userId === user.id;
   const today = tashkentDayKey();
   if (day > today || day < addDaysToKey(today, -60)) return { error: 'day' };
 
@@ -56,6 +57,10 @@ export async function addChecklistFeedbackAction(input: {
       insert into checklist_feedback (user_id, day, template_id, item_title, body, author_id)
       values (${userId}, ${day}::date, ${templateId}, ${itemTitle}, ${body}, ${user.id})`;
 
+    if (self) {
+      revalidatePath('/task-tracker');
+      return {};
+    }
     const author = `${profile.first_name ?? ''} ${profile.last_name ?? ''}`.trim();
     const what = itemTitle ? `«${itemTitle}» bandiga` : `${day} kungi checklistingizga`;
     await notifyUsers('checklist', [userId], `📝 ${author} ${what} izoh yozdi:\n${body}`, {
