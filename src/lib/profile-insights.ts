@@ -205,13 +205,13 @@ export async function loadWork(staffId: string): Promise<WorkSnapshot> {
   };
 }
 
-export type OneOnOne = { id: string; held_on: string; agenda: string; notes: string; mood: number | null; lead: string; task_ids: string[] };
+export type OneOnOne = { id: string; held_on: string; agenda: string; notes: string; mood: number | null; lead: string; task_ids: string[]; next_on: string | null };
 export async function loadOneOnOnes(staffId: string): Promise<OneOnOne[]> {
-  const rows = await sql<{ id: string; held_on: string; agenda: string; notes: string; mood: number | null; first_name: string | null; last_name: string | null; task_ids: string[] }[]>`
-    select o.id, o.held_on::text as held_on, o.agenda, o.notes, o.mood, o.task_ids, p.first_name, p.last_name
+  const rows = await sql<{ id: string; held_on: string; agenda: string; notes: string; mood: number | null; first_name: string | null; last_name: string | null; task_ids: string[]; next_on: string | null }[]>`
+    select o.id, o.held_on::text as held_on, o.agenda, o.notes, o.mood, o.task_ids, o.next_on::text as next_on, p.first_name, p.last_name
     from one_on_ones o left join profiles p on p.id = o.lead_id
     where o.staff_id = ${staffId} order by o.held_on desc, o.created_at desc limit 30`;
-  return rows.map((r) => ({ id: r.id, held_on: r.held_on, agenda: r.agenda, notes: r.notes, mood: r.mood, task_ids: r.task_ids, lead: `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim() }));
+  return rows.map((r) => ({ id: r.id, held_on: r.held_on, agenda: r.agenda, notes: r.notes, mood: r.mood, task_ids: r.task_ids, next_on: r.next_on, lead: `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim() }));
 }
 
 export type PrivateNote = { id: string; body: string; at: string; author: string };

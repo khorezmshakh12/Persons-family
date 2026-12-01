@@ -119,6 +119,10 @@ export async function ProfileDetailContent({
   const canViewCeoScoped = isSelf || isAdmin || isHrView;
   const canSeeMoney = isSelf || isAdmin;
   const canManageWarnings = !isSelf && (isAdmin || isAdminManager);
+  // HR: warning only, no punishment; isHrView already excludes self and CEO/COO (owner, 2026-12-01).
+  const canIssueWarnings = !canManageWarnings && isHrView && canFor(viewerProfile, 'warnings.issue');
+  // HR: 1:1 meetings and private notes, same as the CEO (owner, 2026-12-01).
+  const isOneOnOneLead = !isSelf && (isAdmin || (isHrView && canFor(viewerProfile, 'people.oneOnOne')));
   const canManage = !isSelf && isAdmin;
   // HR: stars (stars.hrGrant) and task comments (tasks.monitor) — never on
   // themselves or CEO/COO, which isHrView already rules out (owner, 2026-11-23).
@@ -178,7 +182,7 @@ export async function ProfileDetailContent({
     tab === 'overview' ? loadSkills(id) : Promise.resolve([]),
     tab === 'work' ? loadWork(id) : Promise.resolve(null),
     tab === 'people' ? loadOneOnOnes(id) : Promise.resolve([]),
-    tab === 'people' && isAdmin && !isSelf ? loadPrivateNotes(id) : Promise.resolve(null),
+    tab === 'people' && isOneOnOneLead ? loadPrivateNotes(id) : Promise.resolve(null),
     tab === 'finance' && canSeeMoney ? loadPayLines(period, id) : Promise.resolve([]),
     tab === 'finance' && canSeeMoney ? loadPayHistory(period, id) : Promise.resolve([]),
     tab === 'finance' && canSeeBpoint ? loadBpointGoals(id) : Promise.resolve(null),
@@ -311,7 +315,7 @@ export async function ProfileDetailContent({
             <div className="enter-rise" style={{ animationDelay: '70ms' }}>
               <SectionErrorBoundary fallbackMessage={sectionErrorMessage}>
                 <Suspense fallback={<GlassCardSkeleton />}>
-                  <WarningsCard staffId={id} canManage={canManageWarnings} />
+                  <WarningsCard staffId={id} canManage={canManageWarnings} canIssue={canIssueWarnings} viewerId={user!.id} />
                 </Suspense>
               </SectionErrorBoundary>
             </div>
@@ -333,7 +337,7 @@ export async function ProfileDetailContent({
               name={target.first_name}
               meetings={meetings}
               notes={privateNotes}
-              isLead={isAdmin && !isSelf}
+              isLead={isOneOnOneLead}
               today={today}
             />
           )}

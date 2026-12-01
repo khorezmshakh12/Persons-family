@@ -8,7 +8,8 @@ import { authErrorCode, requireCap } from '@/lib/auth/require-admin';
 import { getAuthState } from '@/lib/auth/session';
 import { sql } from '@/lib/db/client';
 import { logSystemAction } from '@/lib/audit-log';
-import { escapeTelegramText, sendTelegramAs } from '@/lib/telegram';
+import { escapeTelegramText, notifyUsers, sendTelegramAs } from '@/lib/telegram';
+import { canFor } from '@/lib/permissions';
 import { bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { hrCanViewProfile } from '@/lib/profile-access';
 
@@ -39,21 +40,44 @@ async function notifyWarningIssued({
   }
 }
 
+/** HR issued a warning — the CEO (main role or extra position) is told. */
+async function notifyCeoOfHrWarning(issuerId: string, staffId: string, reason: string) {
+  const rows = await sql<{ id: string; first_name: string | null; last_name: string | null; is_ceo: boolean }[]>`
+    select p.id, p.first_name, p.last_name,
+      (p.role = 'ceo' or exists (select 1 from profile_roles r where r.user_id = p.id and r.role = 'ceo')) as is_ceo
+    from profiles p
+    where p.id in (${issuerId}, ${staffId})
+       or (p.is_active and (p.role = 'ceo' or exists (select 1 from profile_roles r where r.user_id = p.id and r.role = 'ceo')))`;
+  const nameOf = (id: string) => {
+    const r = rows.find((x) => x.id === id);
+    return r ? `${r.first_name ?? ''} ${r.last_name ?? ''}`.trim() : '';
+  };
+  const ceos = rows.filter((r) => r.is_ceo && r.id !== issuerId).map((r) => r.id);
+  if (ceos.length === 0) return;
+  await notifyUsers('stars', ceos, `⚠️ HR (${nameOf(issuerId)}) ${nameOf(staffId)}ga ogohlantirish berdi:
+${reason}`, {
+    href: `/profile/${staffId}?tab=discipline`,
+  });
+}
+
 export async function issueWarningAction(
   _prevState: WarningActionState,
   formData: FormData,
 ): Promise<WarningActionState> {
-  let issuerId: string;
-  try {
-    ({
-      user: { id: issuerId },
-    } = await requireCap('warnings.manage'));
-  } catch (error) {
-    return { error: authErrorCode(error) };
-  }
+  const { user, profile } = await getAuthState();
+  if (!user || !profile) return { error: 'sessionExpired' };
+  const issuerId = user.id;
 
   const parsed = warningSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: 'invalidInput' };
+
+  // HR (warnings.issue): only the warning itself — never a fine — and never
+  // to themselves or CEO/COO; the CEO hears about it (owner, 2026-12-01).
+  const byHr = !canFor(profile, 'warnings.manage');
+  if (byHr) {
+    if (!canFor(profile, 'warnings.issue')) return { error: 'forbidden' };
+    if (parsed.data.staffId === issuerId || !(await hrCanViewProfile(profile, parsed.data.staffId))) return { error: 'forbidden' };
+  }
 
   try {
     await sql`
@@ -75,6 +99,7 @@ export async function issueWarningAction(
   await settle(() =>
     notifyWarningIssued({ reason: parsed.data.reason, recipientTelegramId: recipient?.telegram_id ?? null }),
   );
+  if (byHr) await settle(() => notifyCeoOfHrWarning(issuerId, parsed.data.staffId, parsed.data.reason));
 
   revalidatePath('/[locale]/staff', 'page');
   return {};
@@ -86,17 +111,19 @@ export async function deleteWarningAction(
   _prevState: WarningActionState,
   formData: FormData,
 ): Promise<WarningActionState> {
-  try {
-    await requireCap('warnings.manage');
-  } catch (error) {
-    return { error: authErrorCode(error) };
-  }
+  const { user, profile } = await getAuthState();
+  if (!user || !profile) return { error: 'sessionExpired' };
+  // HR takes back only a warning they issued themselves (the undo path).
+  const manager = canFor(profile, 'warnings.manage');
+  if (!manager && !canFor(profile, 'warnings.issue')) return { error: 'forbidden' };
 
   const parsed = deleteWarningSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: 'invalidInput' };
 
   try {
-    const res = await sql`delete from staff_warnings where id = ${parsed.data.warningId}`;
+    const res = manager
+      ? await sql`delete from staff_warnings where id = ${parsed.data.warningId}`
+      : await sql`delete from staff_warnings where id = ${parsed.data.warningId} and issued_by = ${user.id}`;
     if (res.count === 0) return { error: 'notFound' };
   } catch (error) {
     console.error('deleteWarningAction failed', error instanceof Error ? error.message : error);

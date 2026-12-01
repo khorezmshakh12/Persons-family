@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { sql } from '@/lib/db/client';
 import { getAuthState } from '@/lib/auth/session';
-import { can } from '@/lib/permissions';
+import { can, canFor } from '@/lib/permissions';
+import { hrCanViewProfile } from '@/lib/profile-access';
 import { loadProfileMetrics, type ProfileMetrics } from '@/lib/profile-insights';
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
@@ -16,6 +17,18 @@ async function requireViewer(): Promise<{ id: string; lead: boolean } | { error:
   const { user, profile } = await getAuthState();
   if (!user || !profile) return { error: 'sessionExpired' };
   return { id: user.id, lead: can(profile.role, 'company.overview') };
+}
+
+/** 1:1 meetings and private notes: the CEO for anyone else, HR
+ * (people.oneOnOne) for anyone but themselves and CEO/COO (owner, 2026-12-01). */
+async function requireOneOnOneLead(staffId: string): Promise<{ id: string } | { error: string }> {
+  const { user, profile } = await getAuthState();
+  if (!user || !profile) return { error: 'sessionExpired' };
+  if (!uuid.safeParse(staffId).success) return { error: 'invalidInput' };
+  if (staffId === user.id) return { error: 'forbidden' };
+  if (can(profile.role, 'company.overview')) return { id: user.id };
+  if (canFor(profile, 'people.oneOnOne') && (await hrCanViewProfile(profile, staffId))) return { id: user.id };
+  return { error: 'forbidden' };
 }
 
 function done(staffId: string) {
@@ -102,24 +115,29 @@ const oneSchema = z.object({
   agenda: z.string().trim().max(4000).default(''),
   notes: z.string().trim().max(8000).default(''),
   mood: z.number().int().min(1).max(5).nullable().default(null),
+  /** Next meeting — its lead gets a reminder that morning. */
+  nextOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
 });
 
-/** 1:1 meeting notes: written by the CEO, visible to the employee too. */
+/** 1:1 meeting notes: written by the CEO or HR, visible to the employee too. */
 export async function saveOneOnOneAction(input: z.input<typeof oneSchema>): Promise<Result<{ id: string }>> {
-  const g = await requireViewer();
-  if ('error' in g) return g;
-  if (!g.lead) return { error: 'forbidden' };
   const p = oneSchema.safeParse(input);
   if (!p.success) return { error: 'invalidInput' };
   const v = p.data;
+  const g = await requireOneOnOneLead(v.staffId);
+  if ('error' in g) return g;
+  if (v.nextOn && v.nextOn < v.heldOn) return { error: 'invalidInput' };
   try {
+    // A changed next date re-arms its reminder.
     const [row] = v.id
       ? await sql<{ id: string }[]>`
-          update one_on_ones set held_on = ${v.heldOn}, agenda = ${v.agenda}, notes = ${v.notes}, mood = ${v.mood}, updated_at = now()
+          update one_on_ones set held_on = ${v.heldOn}, agenda = ${v.agenda}, notes = ${v.notes}, mood = ${v.mood},
+            next_reminded_on = case when next_on is distinct from ${v.nextOn}::date then null else next_reminded_on end,
+            next_on = ${v.nextOn}, updated_at = now()
           where id = ${v.id} and staff_id = ${v.staffId} returning id`
       : await sql<{ id: string }[]>`
-          insert into one_on_ones (staff_id, lead_id, held_on, agenda, notes, mood)
-          values (${v.staffId}, ${g.id}, ${v.heldOn}, ${v.agenda}, ${v.notes}, ${v.mood}) returning id`;
+          insert into one_on_ones (staff_id, lead_id, held_on, agenda, notes, mood, next_on)
+          values (${v.staffId}, ${g.id}, ${v.heldOn}, ${v.agenda}, ${v.notes}, ${v.mood}, ${v.nextOn}) returning id`;
     if (!row) return { error: 'notFound' };
     done(v.staffId);
     return { id: row.id };
@@ -129,11 +147,12 @@ export async function saveOneOnOneAction(input: z.input<typeof oneSchema>): Prom
 }
 
 export async function deleteOneOnOneAction(id: string): Promise<Result> {
-  const g = await requireViewer();
-  if ('error' in g) return g;
-  if (!g.lead) return { error: 'forbidden' };
   if (!uuid.safeParse(id).success) return { error: 'invalidInput' };
   try {
+    const [m] = await sql<{ staff_id: string }[]>`select staff_id from one_on_ones where id = ${id}`;
+    if (!m) return { error: 'notFound' };
+    const g = await requireOneOnOneLead(m.staff_id);
+    if ('error' in g) return g;
     const [row] = await sql<{ staff_id: string }[]>`delete from one_on_ones where id = ${id} returning staff_id`;
     if (!row) return { error: 'notFound' };
     done(row.staff_id);
@@ -143,13 +162,12 @@ export async function deleteOneOnOneAction(id: string): Promise<Result> {
   return {};
 }
 
-/** CEO-only notes about a person — never shown to them. */
+/** CEO / HR notes about a person — never shown to them. */
 export async function addPrivateNoteAction(staffId: string, body: string): Promise<Result<{ id: string }>> {
-  const g = await requireViewer();
+  const g = await requireOneOnOneLead(staffId);
   if ('error' in g) return g;
-  if (!g.lead) return { error: 'forbidden' };
   const b = z.string().trim().min(2).max(2000).safeParse(body);
-  if (!uuid.safeParse(staffId).success || !b.success) return { error: 'invalidInput' };
+  if (!b.success) return { error: 'invalidInput' };
   try {
     const [row] = await sql<{ id: string }[]>`
       insert into staff_private_notes (staff_id, author_id, body) values (${staffId}, ${g.id}, ${b.data}) returning id`;
@@ -161,11 +179,12 @@ export async function addPrivateNoteAction(staffId: string, body: string): Promi
 }
 
 export async function deletePrivateNoteAction(id: string): Promise<Result> {
-  const g = await requireViewer();
-  if ('error' in g) return g;
-  if (!g.lead) return { error: 'forbidden' };
   if (!uuid.safeParse(id).success) return { error: 'invalidInput' };
   try {
+    const [n] = await sql<{ staff_id: string }[]>`select staff_id from staff_private_notes where id = ${id}`;
+    if (!n) return { error: 'notFound' };
+    const g = await requireOneOnOneLead(n.staff_id);
+    if ('error' in g) return g;
     const res = await sql`delete from staff_private_notes where id = ${id}`;
     if (res.count === 0) return { error: 'notFound' };
   } catch {

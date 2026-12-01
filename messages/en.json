@@ -1725,6 +1725,8 @@
       "you": "You",
       "saved11": "1:1 saved",
       "oneOnOnes": "1:1 meetings",
+      "nextOn": "Next 1:1",
+      "nextOnShort": "next: {d}",
       "new": "New",
       "mood": "Mood",
       "agenda": "Agenda",
@@ -2285,6 +2287,18 @@
         "operations_statsMoney": {
           "name": "Statistics: money figures",
           "desc": "Collected, payments, methods, charges, debt total and centre health"
+        },
+        "warnings_issue": {
+          "name": "Issue warnings",
+          "desc": "Warn a staff member (no fines or bonuses); the CEO is notified"
+        },
+        "people_oneOnOne": {
+          "name": "1:1 meetings",
+          "desc": "Profile › 1:1: meeting notes, next meeting date and private notes"
+        },
+        "pulse_results": {
+          "name": "Pulse survey results",
+          "desc": "Anonymous monthly survey: average scores and comments"
         }
       }
     },
@@ -4091,6 +4105,8 @@
     "last7": "· last 7 days",
     "item": "Item: {t}",
     "wholeDay": "For the day",
+    "myNotes": "My notes",
+    "myNotePh": "Write a note for yourself…",
     "dailyAria": "Daily checklist",
     "cad": {
       "daily": "Daily",
@@ -4341,6 +4357,7 @@
       "attendance": "Attendance",
       "leave": "Leave",
       "hiring": "Hiring",
+      "pulse": "Pulse survey",
       "me": "My profile",
       "subManager": "Team, structure, new hires and 360° profiles — every department in one place",
       "subStaff": "Your profile, onboarding and leave requests",
@@ -5526,5 +5543,26 @@
     "unknownChat": "unknown chat",
     "newsHint": "<b>Announcements to everyone</b> now live in Team life › News: mark «Must read» and it also goes to Telegram, and you see who read it.",
     "write": "Write an announcement"
+  },
+  "pulse": {
+    "title": "Monthly pulse survey",
+    "anon": "Anonymous: your answer is stored without your name; results show only in aggregate once at least 3 people answer.",
+    "q1": "How satisfied are you with your work?",
+    "q2": "How is your relationship with management?",
+    "q3": "Is your workload reasonable?",
+    "q4": "Would you recommend working here to a friend?",
+    "low": "very poor",
+    "high": "excellent",
+    "commentPh": "Comment or suggestion (optional)",
+    "final": "Can't be changed once sent.",
+    "send": "Send",
+    "sending": "Sending…",
+    "thanks": "Thank you! Your answer was recorded.",
+    "fail": "Couldn't send",
+    "noData": "No answers yet.",
+    "answered": "{n} / {total} answered",
+    "tooFew": "Results show after at least {min} answers.",
+    "overall": "Overall score",
+    "comments": "Comments"
   }
 }

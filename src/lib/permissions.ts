@@ -200,6 +200,9 @@ export type Capability =
   | 'hr.hiring' // HR › Ishga olish: vakansiyalar va nomzodlar soni
   | 'profiles.viewAll' // boshqa xodimlar profilini ko'rish, moliyasiz (faqat o'qish)
   | 'tasks.monitor' // HR › Tahlil task foizi, profildagi barcha tasklar va ularga izoh (CEO/COO'nikidan tashqari)
+  | 'warnings.issue' // HR ogohlantirish beradi (jarima/bonussiz), CEO'ga xabar boradi
+  | 'people.oneOnOne' // HR profil › 1:1: suhbatlar, keyingi suhbat, yopiq qaydlar
+  | 'pulse.results' // HR › So'rovnoma: anonim oylik so'rovnoma natijalari
   | 'stars.hrGrant'; // HR yulduz qo'shadi / ayiradi — o'ziga va CEO/COO'ga emas, sabab majburiy
 
 export const CAP_ROLES: Record<Capability, readonly Role[]> = {
@@ -220,7 +223,8 @@ export const CAP_ROLES: Record<Capability, readonly Role[]> = {
   // beriladi (HR, owner 2026-11-13).
   'selfDev.viewAll': ['ceo'],
   'issues.manage': [...LEADERSHIP, 'operations_manager', 'it_developer'],
-  'news.publish': [...LEADERSHIP, 'admin_manager', 'event_manager', 'commercial_director'],
+  // HR ham Jamoa hayotiga xabar / tadbir joylaydi (owner, 2026-12-01).
+  'news.publish': [...LEADERSHIP, 'admin_manager', 'event_manager', 'commercial_director', 'hr_manager'],
   'market.manage': [...LEADERSHIP, 'admin_manager'],
   'academic.viewAll': [...LEADERSHIP, 'academic_director', 'head_teacher'],
   'academic.manage': ['ceo', 'academic_director'],
@@ -265,6 +269,13 @@ export const CAP_ROLES: Record<Capability, readonly Role[]> = {
   'tasks.monitor': ['ceo', 'hr_manager'],
   // HR yulduz qo'shadi / ayiradi (owner, 2026-11-23). CEO/COO stars.grant bilan.
   'stars.hrGrant': ['hr_manager'],
+  // HR ogohlantirish beradi — moliyaga aralashmaydi, CEO'ga xabar boradi;
+  // CEO/COO'ga emas (owner, 2026-12-01).
+  'warnings.issue': ['hr_manager'],
+  // HR 1:1 suhbat va yopiq qaydlar yuritadi, CEO/COO'nikidan tashqari (owner, 2026-12-01).
+  'people.oneOnOne': ['hr_manager'],
+  // Anonim so'rovnoma natijalari (owner, 2026-12-01).
+  'pulse.results': ['ceo', 'coo', 'hr_manager'],
 };
 
 /** Accepts any string so a stale DB value (an old enum label) just fails closed. */
@@ -379,7 +390,7 @@ export type AccessFunction = { key: Capability | SectionKey; ceoOnly?: boolean }
 export const SECTION_FUNCTIONS: Partial<Record<SectionKey, AccessFunction[]>> = {
   selfDevelopment: [{ key: 'selfDev.viewAll' }, { key: 'selfDev.review', ceoOnly: true }],
   taskTracker: [{ key: 'checklist.monitor' }, { key: 'checklist.feedback' }, { key: 'checklist.manage' }],
-  hr: [{ key: 'attendance' }, { key: 'growth.viewAll' }, { key: 'growth.review', ceoOnly: true }, { key: 'leave.review' }, { key: 'hr.hiring' }, { key: 'profiles.viewAll' }, { key: 'tasks.monitor' }, { key: 'stars.hrGrant', ceoOnly: true }],
+  hr: [{ key: 'attendance' }, { key: 'growth.viewAll' }, { key: 'growth.review', ceoOnly: true }, { key: 'leave.review' }, { key: 'hr.hiring' }, { key: 'profiles.viewAll' }, { key: 'tasks.monitor' }, { key: 'stars.hrGrant', ceoOnly: true }, { key: 'warnings.issue', ceoOnly: true }, { key: 'people.oneOnOne' }, { key: 'pulse.results' }],
   operations: [{ key: 'operations.stats' }, { key: 'operations.statsMoney', ceoOnly: true }],
 };
 export const FUNCTION_KEYS: string[] = Object.values(SECTION_FUNCTIONS).flatMap((fs) => fs!.map((f) => f.key));
