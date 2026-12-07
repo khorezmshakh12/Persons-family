@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocale, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -657,6 +658,7 @@ function Drawer({
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   return (
+    <BodyPortal>
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={i.title}>
       <button type="button" aria-label={t('close')} onClick={onClose} className="absolute inset-0 bg-black/30 animate-in fade-in-0" />
       <div
@@ -914,6 +916,7 @@ function Drawer({
         <Composer issueId={i.id} onSent={onChanged} />
       </div>
     </div>
+    </BodyPortal>
   );
 }
 
@@ -1139,6 +1142,16 @@ function Composer({ issueId, onSent }: { issueId: string; onSent: () => Promise<
   );
 }
 
+/** Overlays render on <body>: the app shell's content column is its own
+ * stacking context (z-[1]), so inside it even z-50 sat under the mobile
+ * bottom tab bar (z-45) and the tab bar swallowed taps on «Yuborish».
+ * Client-only, so the server HTML and the first client render match. */
+const noopSubscribe = () => () => {};
+function BodyPortal({ children }: { children: ReactNode }) {
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  return mounted ? createPortal(children, document.body) : null;
+}
+
 /* ------------------------------------------------------------ create */
 
 function CreateDialog({ manager, assignees, onClose, onCreated }: { manager: boolean; assignees: Person[]; onClose: () => void; onCreated: (id: string) => void }) {
@@ -1231,6 +1244,7 @@ function CreateDialog({ manager, assignees, onClose, onCreated }: { manager: boo
     });
 
   return (
+    <BodyPortal>
     <div className="fixed inset-0 z-50 grid place-items-center p-3" role="dialog" aria-modal="true" aria-label={t('new')}>
       <button type="button" aria-label={t('close')} onClick={onClose} className="absolute inset-0 bg-black/40 animate-in fade-in-0" />
       <div className={cn(SURFACE_CARD, 'relative flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden animate-in zoom-in-95 duration-150 motion-reduce:animate-none')}>
@@ -1363,6 +1377,7 @@ function CreateDialog({ manager, assignees, onClose, onCreated }: { manager: boo
         </footer>
       </div>
     </div>
+    </BodyPortal>
   );
 }
 
