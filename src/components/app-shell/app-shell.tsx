@@ -22,6 +22,7 @@ import {
 } from './notification-bell';
 import { CommandPalette } from '@/components/command-palette/command-palette';
 import { BgVideo } from '@/components/motion/bg-video';
+import { Snow } from '@/components/motion/snow';
 import { navItemsForRole } from '@/lib/nav';
 import { PresenceProvider } from '@/components/presence/presence-context';
 import { PageTransition } from './page-transition';
@@ -126,6 +127,8 @@ export async function AppShell({
             <div className="relative flex min-h-screen bg-au-bg">
               {/* Moving themed background behind the whole app, under a scrim. */}
               <BgVideo variant="site" />
+              {/* Winter only: falling snow above the page, below dialogs. */}
+              <Snow />
               <aside className="sticky top-0 z-[1] hidden h-screen w-[244px] shrink-0 flex-col border-r border-au-line bg-au-sidebar px-3.5 py-5 min-[960px]:flex">
                 <SidebarPanel {...panelProps} />
               </aside>

@@ -2370,6 +2370,27 @@
       "hint": "Real fish swimming."
     }
   },
+  "snowSettings": {
+    "title": "Snow",
+    "description": "In winter (December–February) snow falls over the site. Saved on this device.",
+    "active": "Active",
+    "off": {
+      "name": "Off",
+      "hint": "No snow."
+    },
+    "small": {
+      "name": "Small",
+      "hint": "Small, unobtrusive flakes."
+    },
+    "medium": {
+      "name": "Medium",
+      "hint": "The usual size."
+    },
+    "large": {
+      "name": "Large",
+      "hint": "Big, clearly visible flakes."
+    }
+  },
   "ops": {
     "method": {
       "cash": "Cash",

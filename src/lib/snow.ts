@@ -1,0 +1,64 @@
+/**
+ * Falling snow over the signed-in app (Settings › Qor), per device.
+ *   off              — no snow
+ *   small/medium/large — the flake size
+ * It only ever snows in winter (December–February, Tashkent time); outside
+ * the season the effect and its settings card are both absent, so nobody
+ * has to remember to switch it off. People who never chose get 'medium'.
+ * Motion level 'off' (which folds in reduced-motion) always wins.
+ */
+import { tashkentYmd } from '@/lib/time';
+
+export const SNOW_MODES = ['off', 'small', 'medium', 'large'] as const;
+export type SnowMode = (typeof SNOW_MODES)[number];
+export const SNOW_KEY = 'persons-snow';
+export const DEFAULT_SNOW: SnowMode = 'medium';
+const EVENT = 'persons-snow-change';
+
+/** Flake size multiplier per mode ('medium' is the approved prototype size). */
+export const SNOW_SCALE: Record<Exclude<SnowMode, 'off'>, number> = { small: 0.7, medium: 1, large: 1.45 };
+
+/** Flake colour as an `r,g,b` triple: white disappears on the light themes,
+ * so those get an icy blue; dark themes get plain white. */
+export const SNOW_RGB = { light: '112,158,220', dark: '255,255,255' } as const;
+
+export function isSnowMode(v: unknown): v is SnowMode {
+  return typeof v === 'string' && (SNOW_MODES as readonly string[]).includes(v);
+}
+
+/** `month` is 1–12. */
+export function isSnowMonth(month: number): boolean {
+  return month === 12 || month === 1 || month === 2;
+}
+
+export function isSnowSeason(at: Date = new Date()): boolean {
+  return isSnowMonth(tashkentYmd(at).month);
+}
+
+export function readSnow(): SnowMode {
+  try {
+    const v = localStorage.getItem(SNOW_KEY);
+    if (isSnowMode(v)) return v;
+  } catch {
+    /* storage blocked */
+  }
+  return DEFAULT_SNOW;
+}
+
+export function setSnow(mode: SnowMode) {
+  try {
+    localStorage.setItem(SNOW_KEY, mode);
+  } catch {
+    /* storage blocked */
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export function subscribeSnow(onChange: () => void) {
+  window.addEventListener(EVENT, onChange);
+  window.addEventListener('storage', onChange);
+  return () => {
+    window.removeEventListener(EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
