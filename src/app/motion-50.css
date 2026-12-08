@@ -893,7 +893,9 @@ html:not([data-motion-level='off']) {
    page picks it up without opting in. */
 html:not([data-motion-level='off']) {
   /* 51 · a soft light follows the pointer across any card (vars: motion-fx) */
-  .app-main .shadow-au-card.bg-au-card:not(.cursor-pointer) {
+  /* Card rules ask for .rounded-au-card too: small pills borrow shadow-au-card
+     (the active segment of a tab row) and must not be animated as cards. */
+  .app-main .shadow-au-card.rounded-au-card.bg-au-card:not(.cursor-pointer) {
     background-image: radial-gradient(
       380px circle at var(--mx, -999px) var(--my, -999px),
       color-mix(in srgb, var(--au-accent) 8%, transparent),
@@ -902,25 +904,25 @@ html:not([data-motion-level='off']) {
   }
 
   /* 52 · card grids and stacks deal themselves out */
-  .app-main :is(.grid, .flex-col) > .shadow-au-card {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card {
     animation: m50-rise 0.55s var(--m50-out) backwards;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(2) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(2) {
     animation-delay: 50ms;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(3) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(3) {
     animation-delay: 100ms;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(4) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(4) {
     animation-delay: 150ms;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(5) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(5) {
     animation-delay: 200ms;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(6) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(6) {
     animation-delay: 250ms;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(n + 7) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(n + 7) {
     animation-delay: 300ms;
   }
 
@@ -1151,25 +1153,25 @@ html:not([data-motion-level='off']) {
    entrances, lifts and glows on hover. Still transform / filter only. */
 html[data-motion='on']:not([data-motion-level='off']) {
   /* Cards arrive with a focus pull, clearly one after another. */
-  .app-main :is(.grid, .flex-col) > .shadow-au-card {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card {
     animation: m50-enter 0.95s var(--m50-out) 0.12s backwards;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(2) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(2) {
     animation-delay: 0.21s;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(3) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(3) {
     animation-delay: 0.3s;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(4) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(4) {
     animation-delay: 0.39s;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(5) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(5) {
     animation-delay: 0.48s;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(6) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(6) {
     animation-delay: 0.57s;
   }
-  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(n + 7) {
+  .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card:nth-child(n + 7) {
     animation-delay: 0.66s;
   }
 
@@ -1178,13 +1180,15 @@ html[data-motion='on']:not([data-motion-level='off']) {
   @supports (animation-timeline: view()) {
     /* :is() lifts this to the specificity of the grid rule above, so its
        two-animation shorthand (and the view() timeline) is the one that wins. */
-    :is(.app-main .shadow-au-card, .app-main :is(.grid, .flex-col) > .shadow-au-card) {
+    :is(.app-main .shadow-au-card.rounded-au-card, .app-main :is(.grid, .flex-col) > .shadow-au-card.rounded-au-card) {
       animation:
         m50-enter 0.95s var(--m50-out) 0.12s backwards,
         m50-scroll-in linear both;
       animation-timeline: auto, view();
       animation-range-start: normal, entry 0%;
-      animation-range-end: normal, entry 300px;
+      /* entry 100% = fully inside its scroller. A fixed distance would leave the
+         last card on a page (or anything in a non-scrolling scroller) stuck. */
+      animation-range-end: normal, entry 100%;
     }
     /* The scroll-linked version replaces the one-shot JS reveal. */
     .m50-below {
@@ -1193,27 +1197,27 @@ html[data-motion='on']:not([data-motion-level='off']) {
   }
 
   /* Rows inside cards slide in from the side. */
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *) {
     animation: m50-enter-row 0.6s var(--m50-out) 0.25s backwards;
   }
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *):nth-child(2) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *):nth-child(2) {
     animation-delay: 0.31s;
   }
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *):nth-child(3) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *):nth-child(3) {
     animation-delay: 0.37s;
   }
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *):nth-child(4) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *):nth-child(4) {
     animation-delay: 0.43s;
   }
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *):nth-child(5) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *):nth-child(5) {
     animation-delay: 0.49s;
   }
-  .app-main .shadow-au-card :is(ul > li, .divide-y > *):nth-child(n + 6) {
+  .app-main .shadow-au-card.rounded-au-card :is(ul > li, .divide-y > *):nth-child(n + 6) {
     animation-delay: 0.55s;
   }
 
   /* The pointer light is brighter and the card's edge picks up the accent. */
-  .app-main .shadow-au-card.bg-au-card:not(.cursor-pointer) {
+  .app-main .shadow-au-card.rounded-au-card.bg-au-card:not(.cursor-pointer) {
     background-image: radial-gradient(
       460px circle at var(--mx, -999px) var(--my, -999px),
       color-mix(in srgb, var(--au-accent) 15%, transparent),
@@ -1223,7 +1227,7 @@ html[data-motion='on']:not([data-motion-level='off']) {
       border-color 0.3s,
       box-shadow 0.3s;
   }
-  .app-main .shadow-au-card.bg-au-card:not(.cursor-pointer):hover {
+  .app-main .shadow-au-card.rounded-au-card.bg-au-card:not(.cursor-pointer):hover {
     border-color: color-mix(in srgb, var(--au-accent) 38%, var(--au-line));
     box-shadow:
       var(--au-shadow-card),

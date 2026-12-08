@@ -115,7 +115,7 @@ export function MotionFx() {
     const arm = setTimeout(() => {
       if (!motionAllowed() || typeof IntersectionObserver === 'undefined') return;
       const fold = window.innerHeight;
-      const cards = Array.from(document.querySelectorAll<HTMLElement>('.app-main .shadow-au-card')).filter(
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('.app-main .shadow-au-card.rounded-au-card')).filter(
         (el) => !el.dataset.m50 && el.getBoundingClientRect().top > fold && !el.parentElement?.closest('.m50-below'),
       );
       if (cards.length === 0) return;
@@ -186,7 +186,7 @@ export function MotionFx() {
         hero.style.setProperty('--m50-sy', `${e.clientY - r.top}px`);
       }
       // The card under the pointer carries the light; the one just left lets go of it.
-      const card = target?.closest?.('.shadow-au-card') as HTMLElement | null;
+      const card = target?.closest?.('.shadow-au-card.rounded-au-card') as HTMLElement | null;
       if (card !== lit && lit) {
         lit.style.removeProperty('--mx');
         lit.style.removeProperty('--my');
