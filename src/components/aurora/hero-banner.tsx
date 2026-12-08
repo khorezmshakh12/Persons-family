@@ -26,7 +26,7 @@ function HeroDeco() {
       fill="none"
       stroke="var(--au-accent)"
       aria-hidden
-      className="pointer-events-none absolute -right-20 -bottom-[120px] size-[420px] opacity-50"
+      className="m50-deco pointer-events-none absolute -right-20 -bottom-[120px] size-[420px] opacity-50"
     >
       <circle cx="200" cy="200" r="80" strokeOpacity=".5" />
       <circle cx="200" cy="200" r="120" strokeOpacity=".35" />
@@ -59,6 +59,7 @@ export async function HeroBanner({
   const status = data?.monthStatus;
   const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0;
   const b = (chunks: ReactNode) => <b className="font-semibold text-au-ink">{chunks}</b>;
+  const greeting = t(`greeting.${greetingKey(now)}`).split(' ');
 
   return (
     <section className={cn(SURFACE_HERO, 'flex min-h-[252px] flex-col gap-6 px-6 py-6 sm:flex-row sm:px-[30px] sm:py-7', className)}>
@@ -74,8 +75,23 @@ export async function HeroBanner({
           </span>
         </span>
         <h1 className="mt-3 mb-2.5 text-[30px] leading-9 font-bold tracking-[-0.025em] text-au-ink sm:text-[38px] sm:leading-[44px]">
-          {t(`greeting.${greetingKey(now)}`)},{' '}
-          <em className="font-display text-[38px] font-normal italic sm:text-[46px]">{firstName}</em>
+          {/* Words rise in, then the name arrives letter by letter (motion-50.css).
+              The spans are transform-only, so the text is readable throughout. */}
+          {greeting.map((word, i) => (
+            <span key={i}>
+              <span className="m50-word" style={{ ['--i' as string]: i }}>
+                {word}
+                {i === greeting.length - 1 ? ',' : ''}
+              </span>{' '}
+            </span>
+          ))}
+          <em aria-label={firstName} className="font-display text-[38px] font-normal italic sm:text-[46px]">
+            {Array.from(firstName).map((ch, i) => (
+              <span key={i} aria-hidden className="m50-letter" style={{ ['--i' as string]: i }}>
+                {ch === ' ' ? '\u00a0' : ch}
+              </span>
+            ))}
+          </em>
         </h1>
         {data && (
           <p className="max-w-[460px] text-[15px] leading-[23px] text-au-muted">

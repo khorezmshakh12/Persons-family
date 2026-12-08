@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs';
 // The app once white-screened because a `both`-fill entrance keyframe started
 // at opacity 0 and stalled. Rule: keyframes applied to real UI are
 // transform-only. Fades are allowed only on View Transition snapshots
-// (::view-transition-*) and ephemeral overlays — named vt-*, m-card-*, m-ping.
-const FILES = ['src/app/motion-v4.css', 'src/app/themes.css'];
-const ALLOWED = /^(vt-|m-card-|m-ping$)/;
+// (::view-transition-*) and ephemeral overlays — named vt-*, m-card-*, m-ping,
+// m50x-*.
+const FILES = ['src/app/motion-v4.css', 'src/app/themes.css', 'src/app/motion-50.css'];
+const ALLOWED = /^(vt-|m-card-|m-ping$|m50x-)/;
 
 test('real-UI keyframes never start hidden (motion-v4 / themes)', () => {
   for (const file of FILES) {

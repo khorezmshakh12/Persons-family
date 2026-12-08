@@ -43,7 +43,7 @@ export default function Error({
     // light <body> — white-on-white, indistinguishable from a blank screen.
     <div className="flex min-h-screen items-center justify-center bg-au-card p-6 text-au-ink">
       <div className={cn(GLASS_CARD, 'flex max-w-md flex-col items-center gap-4 p-8 text-center')}>
-        <div className="flex size-14 items-center justify-center rounded-full border border-red-400/30 bg-red-500/15">
+        <div className="m50-float flex size-14 items-center justify-center rounded-full border border-red-400/30 bg-red-500/15">
           <AlertTriangle className="size-7 text-red-700" />
         </div>
         <h2 className="font-heading text-lg font-semibold text-au-ink">

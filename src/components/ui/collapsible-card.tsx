@@ -88,7 +88,7 @@ export function CollapsibleCard({
         role="region"
         aria-labelledby={cardId}
         className={cn(
-          'grid overflow-hidden transition-[grid-template-rows] duration-300 ease-in-out',
+          'm50-acc grid overflow-hidden transition-[grid-template-rows] duration-300 ease-in-out',
           isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
           contentClassName,
         )}

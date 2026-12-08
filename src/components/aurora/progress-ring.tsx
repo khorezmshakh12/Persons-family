@@ -38,6 +38,20 @@ export function ProgressRing({
           />
         )}
       </svg>
+      {/* A full ring throws off eight rays once (motion-50.css); invisible at rest. */}
+      {pct >= 100 &&
+        Array.from({ length: 8 }, (_, i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="m50-ray"
+            style={{
+              ['--r' as string]: `${i * 45}deg`,
+              ['--ray-from' as string]: `${-(size / 2 - 2)}px`,
+              ['--ray-to' as string]: `${-(size / 2 + 16)}px`,
+            }}
+          />
+        ))}
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
     </div>
   );

@@ -72,8 +72,9 @@ export async function MonthTop3({
                 <span className="mt-2 max-w-full truncate text-[13px] font-semibold text-au-ink">{p.name}</span>
                 <span className="text-xs font-bold text-au-accent-text tabular-nums">{p.stars} <StarIcon className="inline size-3 align-[-1px]" /></span>
                 <span
+                  style={{ animationDelay: `${p.rank === 2 ? 0 : p.rank === 1 ? 130 : 260}ms` }}
                   className={cn(
-                    'mt-2 grid w-full place-items-center rounded-[12px_12px_4px_4px] text-xl font-bold tabular-nums',
+                    'm50-podium mt-2 grid w-full place-items-center rounded-[12px_12px_4px_4px] text-xl font-bold tabular-nums',
                     first ? 'h-16 bg-au-podium text-au-accent-ink shadow-[var(--au-shadow-pop)]' : 'border border-au-line bg-au-card-2 text-au-muted',
                     p.rank === 2 && 'h-11',
                     p.rank === 3 && 'h-8',

@@ -22,6 +22,9 @@
       "year": "Year"
     },
     "newVersion": "A new version of the site is available. Reload the page so it works correctly.",
+    "offline": "You are offline",
+    "backOnline": "Back online",
+    "backToTop": "Back to top",
     "reload": "Reload"
   },
   "nav": {

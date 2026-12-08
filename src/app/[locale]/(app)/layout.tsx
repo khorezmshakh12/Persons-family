@@ -15,6 +15,7 @@ import { ThemeBoot } from '@/components/theme/theme-boot';
 import { motionBootScript } from '@/lib/motion-level';
 import { BG_BOOT_SCRIPT } from '@/lib/bg-mode';
 import { MotionSync } from '@/components/motion/motion-sync';
+import { MotionFx } from '@/components/motion/motion-fx';
 import { ErrorReporter } from '@/components/app-shell/error-reporter';
 import { FormFeedback } from '@/components/motion/form-feedback';
 import { MOTION_ROLES } from '@/lib/nav';
@@ -145,6 +146,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <FormFeedback />
       <IntroSplash motion={motion} />
       <MotionRoot />
+      <MotionFx />
       <AppShell
         profile={profile!}
         userId={user!.id}

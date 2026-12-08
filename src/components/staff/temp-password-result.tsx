@@ -36,7 +36,7 @@ export function TempPasswordResult({
           onClick={handleCopy}
           aria-label={copied ? t('copied') : t('copy')}
         >
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+          {copied ? <Check className="m50-swap size-4 text-au-ok" /> : <Copy className="size-4" />}
         </Button>
       </div>
       <Button type="button" onClick={onDone} className="ml-auto w-fit">

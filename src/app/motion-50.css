@@ -1,0 +1,847 @@
+/* =========================================================================
+   MOTION 50 — fifty more motions on top of motion-v4 / motion-sections.
+
+   Most of it hooks the shared primitives ([data-slot], .btn-motion,
+   .nav-motion, the CHIP / CARD class sets), so every section gets it without
+   per-page code. The JS half lives in components/motion/motion-fx.tsx.
+
+   SAFETY (same rule as motion-v4.css, enforced by tests/motion-safety):
+   keyframes on real UI are transform / scale / custom-property only — a
+   stalled animation can never leave content invisible. Fades are allowed
+   only on throw-away overlays, whose keyframes are named `m50x-*`.
+   Level: everything sits under html:not([data-motion-level='off']); the
+   level-off rule in motion-v4.css zeroes whatever is left.
+   ========================================================================= */
+
+:root {
+  --m50-spring: var(--m-ease-spring);
+  --m50-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --m50-inout: cubic-bezier(0.65, 0, 0.35, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --m50-spring: linear(
+      0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163,
+      1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%,
+      0.997 69.8%, 1.003 76.9%, 1
+    );
+  }
+}
+@property --m50-ang {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --m50-a {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --m50-r {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+/* ---------- Keyframes: real UI (transform / scale / custom props only) --- */
+@keyframes m50-rise {
+  from {
+    transform: translateY(14px);
+  }
+}
+@keyframes m50-rise-s {
+  from {
+    transform: translateY(-6px);
+  }
+}
+@keyframes m50-hop {
+  35% {
+    transform: translateY(-6px) scale(1.12);
+  }
+  70% {
+    transform: translateY(1px) scale(0.96);
+  }
+}
+@keyframes m50-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  45% {
+    transform: scale(1.3) rotate(-10deg);
+  }
+}
+@keyframes m50-pop-in {
+  from {
+    transform: scale(0.4) translateY(6px);
+  }
+}
+@keyframes m50-scale-in {
+  from {
+    scale: 0.2;
+  }
+}
+@keyframes m50-grow-y {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+@keyframes m50-grow-x {
+  from {
+    transform: scaleX(0.04);
+  }
+}
+@keyframes m50-wave {
+  from {
+    --m50-a: 26;
+    --m50-r: 0%;
+  }
+  60% {
+    --m50-a: 26;
+    --m50-r: 160%;
+  }
+  to {
+    --m50-a: 0;
+    --m50-r: 160%;
+  }
+}
+@keyframes m50-attn {
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(3px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(1px);
+  }
+}
+@keyframes m50-bob {
+  from {
+    transform: translateY(-4px) rotate(-3deg);
+  }
+  to {
+    transform: translateY(4px) rotate(3deg);
+  }
+}
+@keyframes m50-breathe {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06) rotate(4deg);
+  }
+}
+@keyframes m50-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes m50-word {
+  from {
+    transform: translateY(42%) rotate(5deg);
+  }
+}
+@keyframes m50-letter {
+  from {
+    transform: translateY(55%) rotate(10deg) scale(0.7);
+  }
+}
+@keyframes m50-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* ---------- Keyframes: throw-away overlays (may fade) -------------------- */
+@keyframes m50x-load {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.86);
+  }
+}
+@keyframes m50x-done {
+  from {
+    transform: scaleX(0.86);
+    opacity: 1;
+  }
+  60% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes m50x-halo {
+  from {
+    box-shadow: 0 0 0 0 rgb(239 68 68 / 0.45);
+  }
+  to {
+    box-shadow: 0 0 0 12px rgb(239 68 68 / 0);
+  }
+}
+@keyframes m50x-flash {
+  from {
+    filter: brightness(1.7) saturate(1.3);
+  }
+  to {
+    filter: none;
+  }
+}
+@keyframes m50x-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes m50x-sheen {
+  0%,
+  55% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+@keyframes m50x-ray {
+  from {
+    transform: rotate(var(--r)) translateY(var(--ray-from)) scaleY(0.4);
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--r)) translateY(var(--ray-to)) scaleY(1);
+    opacity: 0;
+  }
+}
+
+/* ---------- Structure that must exist at every motion level -------------- */
+/* 6 · route loading bar */
+.m50-route {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  background: var(--au-accent);
+  box-shadow: 0 0 8px var(--au-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+.m50-route[data-s='run'] {
+  animation: m50x-load 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+.m50-route[data-s='done'] {
+  animation: m50x-done 0.5s var(--m50-out) forwards;
+}
+
+/* 7 · back-to-top button: parked below the screen edge until needed */
+.m50-top {
+  position: fixed;
+  right: 20px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 39;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--au-primary);
+  color: var(--au-primary-ink);
+  box-shadow: var(--au-shadow-btn);
+  transform: translateY(110px) scale(0.6);
+  transition: transform 0.6s var(--m50-spring);
+}
+.m50-top[data-on] {
+  transform: none;
+}
+html[data-app] .m50-top {
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 41 · connection strip */
+.m50-net {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 101;
+  display: flex;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: env(safe-area-inset-top, 0px);
+  box-sizing: content-box;
+  background: var(--au-bad);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateY(-110%);
+  transition:
+    transform 0.55s var(--m50-spring),
+    background-color 0.3s;
+  pointer-events: none;
+}
+.m50-net[data-s] {
+  transform: none;
+}
+.m50-net[data-s='back'] {
+  background: var(--au-ok);
+}
+
+/* 13 · sliding tab indicator (Tabs, default variant) */
+.m50-tab-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  translate: var(--active-tab-left) var(--active-tab-top);
+  border-radius: 6px;
+  background: var(--au-card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  transition:
+    translate 0.5s var(--m50-spring),
+    width 0.35s var(--m50-out);
+}
+[data-slot='tabs-list']:has(> .m50-tab-ind) > [data-slot='tabs-trigger'] {
+  z-index: 1;
+}
+[data-slot='tabs-list']:has(> .m50-tab-ind) > [data-slot='tabs-trigger'][data-active] {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 20 · bar tooltip on hover (an overlay: hidden at rest by design) */
+.m50-tip {
+  opacity: 0;
+  transform: translateY(5px) scale(0.9);
+  transition:
+    opacity 0.15s,
+    transform 0.35s var(--m50-spring);
+  pointer-events: none;
+}
+.m50-bar:hover .m50-tip {
+  opacity: 1;
+  transform: none;
+}
+
+/* 50 · ring burst rays: invisible at rest, only ever shown by their animation */
+.m50-ray {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 9px;
+  margin: -4.5px -1.5px;
+  border-radius: 2px;
+  background: var(--au-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ======================================================================== */
+html:not([data-motion-level='off']) {
+  /* 1 · sidebar icon nudges toward the label */
+  .nav-motion > svg:first-child {
+    transition: transform 0.5s var(--m50-spring);
+  }
+  .nav-motion:hover > svg:first-child {
+    transform: translateX(2px) rotate(-8deg) scale(1.12);
+  }
+
+  /* 2 · the header lifts off the page once you scroll */
+  .app-header {
+    transition: box-shadow 0.4s var(--m50-out);
+  }
+  &[data-scrolled] .app-header {
+    box-shadow:
+      0 1px 0 var(--au-line),
+      0 14px 26px -22px rgb(0 0 0 / 0.5);
+  }
+
+  /* 3 · ⌘K results arrive one after another */
+  [cmdk-item] {
+    animation: m50-rise 0.45s var(--m50-out) backwards;
+    transition: background-color 0.2s;
+  }
+  [cmdk-item]:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  [cmdk-item]:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  [cmdk-item]:nth-child(4) {
+    animation-delay: 105ms;
+  }
+  [cmdk-item]:nth-child(5) {
+    animation-delay: 140ms;
+  }
+  [cmdk-item]:nth-child(n + 6) {
+    animation-delay: 175ms;
+  }
+
+  /* 4 · the tab you land on hops */
+  .app-tab[data-active] .app-tab-icon {
+    animation: m50-hop 0.55s var(--m50-out);
+  }
+
+  /* 5 + 49 · hero greeting: words rise, the name arrives letter by letter */
+  .m50-word {
+    display: inline-block;
+    transform-origin: left bottom;
+    animation: m50-word 0.8s var(--m50-out) backwards;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  .m50-letter {
+    display: inline-block;
+    animation: m50-letter 0.75s var(--m50-spring) backwards;
+    animation-delay: calc(220ms + var(--i, 0) * 38ms);
+  }
+
+  /* 9 · a light runs once around a clickable card's border */
+  .cursor-pointer.hover\:shadow-au-card-hover.bg-au-card.border {
+    transition:
+      box-shadow 0.15s ease-out,
+      --m50-ang 1.5s var(--m50-inout);
+  }
+  .cursor-pointer.hover\:shadow-au-card-hover.bg-au-card.border:hover {
+    --m50-ang: 360deg;
+    border-color: transparent;
+    background:
+      linear-gradient(var(--au-card), var(--au-card)) padding-box,
+      conic-gradient(from var(--m50-ang), var(--au-line) 0 64%, var(--au-accent) 84%, var(--au-line) 100%) border-box;
+  }
+
+  /* 10 · cards below the fold settle into place as they scroll in */
+  .m50-below {
+    transform: translateY(22px);
+  }
+  .m50-in {
+    transition: transform 0.8s var(--m50-out);
+  }
+
+  /* 11 · table row: an accent line grows on the leading edge */
+  tbody [data-slot='table-row'] > td:first-child {
+    transition: box-shadow 0.35s var(--m50-out);
+  }
+  tbody [data-slot='table-row']:hover > td:first-child {
+    box-shadow: inset 3px 0 0 var(--au-accent);
+  }
+
+  /* 12 · collapsible: long soft landing, content settles from above */
+  .m50-acc {
+    transition-duration: 0.5s;
+    transition-timing-function: var(--m50-out);
+  }
+  .m50-acc > div {
+    transition: transform 0.5s var(--m50-out);
+  }
+  .m50-acc.grid-rows-\[0fr\] > div {
+    transform: translateY(-8px);
+  }
+
+  /* 14 · table rows arrive as a wave */
+  [data-slot='table-body'] > tr {
+    animation: m50-rise 0.5s var(--m50-out) backwards;
+  }
+  [data-slot='table-body'] > tr:nth-child(2) {
+    animation-delay: 30ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(3) {
+    animation-delay: 60ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(4) {
+    animation-delay: 90ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(5) {
+    animation-delay: 120ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(6) {
+    animation-delay: 150ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(7) {
+    animation-delay: 180ms;
+  }
+  [data-slot='table-body'] > tr:nth-child(n + 8) {
+    animation-delay: 210ms;
+  }
+
+  /* 15 · an avatar stack fans out under the pointer */
+  [data-slot='avatar-group'] > *,
+  [class*='-space-x-'] > [data-slot='avatar'] {
+    transition: transform 0.6s var(--m50-spring);
+  }
+  :is([data-slot='avatar-group'], [class*='-space-x-']):hover > :nth-child(2) {
+    transform: translateX(5px);
+  }
+  :is([data-slot='avatar-group'], [class*='-space-x-']):hover > :nth-child(3) {
+    transform: translateX(10px);
+  }
+  :is([data-slot='avatar-group'], [class*='-space-x-']):hover > :nth-child(4) {
+    transform: translateX(15px);
+  }
+  :is([data-slot='avatar-group'], [class*='-space-x-']):hover > :nth-child(n + 5) {
+    transform: translateX(20px);
+  }
+
+  /* 16 · a colour wave washes through a status chip when it appears */
+  .inline-flex.h-6.px-2.rounded-md.text-xs.font-semibold {
+    background-image: radial-gradient(
+      circle at 10% 50%,
+      color-mix(in srgb, currentColor calc(var(--m50-a) * 1%), transparent) var(--m50-r),
+      transparent calc(var(--m50-r) + 1%)
+    );
+    animation: m50-wave 0.75s var(--m50-out);
+  }
+
+  /* 17 · wishlist heart pops when you add it */
+  .m50-heart[data-pop] {
+    animation: m50x-halo 0.7s var(--m50-out);
+  }
+  .m50-heart[data-pop] > svg {
+    animation: m50-pop 0.6s var(--m50-out);
+  }
+
+  /* 18 · the mini-bar under the pointer stands up */
+  .au-spark > i {
+    transform-origin: bottom;
+    transition:
+      scale 0.35s var(--m50-spring),
+      filter 0.2s;
+  }
+  .au-spark > i:hover {
+    scale: 1 1.16;
+    filter: brightness(0.88);
+  }
+
+  /* 19 · the KPI delta chip springs in after the number */
+  .au-kpi .h-5.px-1\.5.rounded-md {
+    animation: m50-pop-in 0.6s var(--m50-spring) 0.4s backwards;
+  }
+
+  /* 21 · donut slice steps out of the ring */
+  .m50-arc {
+    cursor: pointer;
+    transition:
+      transform 0.5s var(--m50-spring),
+      stroke-width 0.3s var(--m50-out);
+  }
+  .m50-arc:hover {
+    transform: translate(calc(var(--dx) * 1px), calc(var(--dy) * 1px));
+    stroke-width: 13.5;
+  }
+
+  /* 22 · a finished progress bar flashes at the line */
+  [data-slot='progress-indicator'][data-complete] {
+    animation: m50x-flash 1.2s var(--m50-out);
+  }
+
+  /* 23 · chart bars grow into each new period */
+  .m50-bar-h {
+    transform-origin: bottom;
+    animation: m50-grow-y 0.65s var(--m50-spring) backwards;
+    transition: height 0.7s var(--m50-spring);
+  }
+
+  /* 24 · the podium rises, second place first */
+  .m50-podium {
+    transform-origin: bottom;
+    animation: m50-grow-y 0.8s var(--m50-spring) backwards;
+  }
+
+  /* 25 · avatars lean in on hover */
+  [data-slot='avatar-image'] {
+    transition: scale 0.5s var(--m50-spring);
+  }
+  [data-slot='avatar']:hover [data-slot='avatar-image'] {
+    scale: 1.1;
+  }
+
+  /* 26 · meters fill from the left */
+  .au-meter,
+  [role='meter'] > i {
+    transform-origin: left;
+    animation: m50-grow-x 0.9s var(--m50-out) 0.2s backwards;
+  }
+
+  /* 27 · focus: an accent line draws under the field, its label answers */
+  [data-slot='input'],
+  [data-slot='textarea'] {
+    background-image: linear-gradient(var(--au-accent), var(--au-accent));
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0 2px;
+    transition:
+      background-size 0.5s var(--m50-out),
+      border-color 0.2s,
+      box-shadow 0.2s,
+      color 0.2s;
+  }
+  [data-slot='input']:focus-visible,
+  [data-slot='textarea']:focus-visible {
+    background-size: 100% 2px;
+  }
+  [data-slot='label'] {
+    transition:
+      color 0.2s,
+      transform 0.4s var(--m50-spring);
+  }
+  :is(div, label, fieldset):focus-within > [data-slot='label'] {
+    color: var(--au-accent-text);
+    transform: translateX(2px);
+  }
+
+  /* 28 · switch thumb on a spring; a ticked checkbox pops */
+  [data-slot='switch-thumb'] {
+    transition:
+      translate 0.5s var(--m50-spring),
+      transform 0.5s var(--m50-spring);
+  }
+  /* :focus keeps it to a box the person just ticked, not every ticked box on load. */
+  input[type='checkbox']:checked:focus {
+    animation: m50-pop 0.45s var(--m50-out);
+  }
+
+  /* 29 · press ripple from the exact point of the click */
+  .m50-rip {
+    background-image: radial-gradient(
+      circle at var(--rx, 50%) var(--ry, 50%),
+      color-mix(in srgb, currentColor calc(var(--m50-a) * 1%), transparent) var(--m50-r),
+      transparent calc(var(--m50-r) + 1%)
+    ) !important;
+    animation: m50-wave 0.65s var(--m50-out);
+  }
+  .btn-motion.bg-au-primary {
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      transform 0.15s,
+      translate 0.45s var(--m50-out);
+  }
+
+  /* 30 · the loading spinner springs into a busy button */
+  [data-slot='button'] > .animate-spin:first-child {
+    animation:
+      spin 1s linear infinite,
+      m50-scale-in 0.45s var(--m50-spring);
+  }
+
+  /* 31 · menu and select options drop in one by one */
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item'], [data-slot='dropdown-menu-radio-item'], [data-slot='dropdown-menu-checkbox-item']) {
+    animation: m50-rise-s 0.4s var(--m50-out) backwards;
+  }
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):nth-child(2) {
+    animation-delay: 30ms;
+  }
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):nth-child(3) {
+    animation-delay: 60ms;
+  }
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):nth-child(4) {
+    animation-delay: 90ms;
+  }
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):nth-child(5) {
+    animation-delay: 120ms;
+  }
+  :is([data-slot='dropdown-menu-item'], [data-slot='select-item']):nth-child(n + 6) {
+    animation-delay: 150ms;
+  }
+
+  /* 32 · the focused date segment lifts */
+  .m50-seg {
+    transition:
+      transform 0.35s var(--m50-spring),
+      border-color 0.2s;
+  }
+  .m50-seg:focus-visible {
+    transform: translateY(-2px) scale(1.05);
+  }
+
+  /* 33 · a drop zone leans toward the file */
+  .m50-drop {
+    transition:
+      transform 0.45s var(--m50-spring),
+      border-color 0.2s,
+      background-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .m50-drop[data-drag] {
+    transform: scale(1.03);
+  }
+  .m50-drop[data-drag] svg {
+    animation: m50-hop 0.7s var(--m50-out) infinite;
+  }
+
+  /* 34 · a form error slides in instead of snapping */
+  [role='alert']:not([data-sonner-toast]),
+  p.text-destructive {
+    animation: m50-rise-s 0.4s var(--m50-out) backwards;
+  }
+
+  /* 35 · copy icon swaps to a tick */
+  .m50-swap {
+    animation: m50-pop 0.5s var(--m50-out);
+  }
+
+  /* 36 · "more" links lean forward */
+  .au-link {
+    display: inline-block;
+    transition:
+      color 0.15s,
+      transform 0.4s var(--m50-spring);
+  }
+  .au-link:hover {
+    transform: translateX(3px);
+  }
+
+  /* 37 · success toast: the tick draws itself */
+  .m50-ok circle {
+    stroke-dasharray: 57;
+    stroke-dashoffset: 57;
+    animation: m50x-draw 0.5s var(--m50-inout) forwards;
+  }
+  .m50-ok path {
+    stroke-dasharray: 14;
+    stroke-dashoffset: 14;
+    animation: m50x-draw 0.35s var(--m50-out) 0.4s forwards;
+  }
+
+  /* 38 · a destructive confirm asks for attention once */
+  [data-slot='alert-dialog-content'] :is(.bg-destructive\/10, .bg-au-bad, .text-destructive):is(button, a) {
+    animation: m50-attn 0.6s var(--m50-out) 0.3s;
+  }
+
+  /* 39 · dialog content settles row by row */
+  [data-slot='dialog-content'] > :is([data-slot='dialog-header'], form, div, [data-slot='dialog-footer']) {
+    animation: m50-rise 0.5s var(--m50-out) backwards;
+  }
+  [data-slot='dialog-content'] > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+  [data-slot='dialog-content'] > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+  [data-slot='dialog-content'] > :nth-child(n + 4) {
+    animation-delay: 150ms;
+  }
+
+  /* 40 · the error page keeps breathing */
+  .m50-float {
+    animation: m50-bob 2.6s var(--m50-inout) infinite alternate;
+  }
+
+  /* 42 · "new version" strip slides up, its button glints */
+  .m50-version {
+    animation: m50-bar-in 0.6s var(--m50-spring) backwards;
+  }
+  .m50-version button {
+    position: relative;
+    overflow: hidden;
+  }
+  .m50-version button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+    animation: m50x-sheen 2.4s var(--m50-inout) infinite;
+  }
+
+  /* 43 · select chevron flips with the list */
+  [data-slot='select-trigger'] > svg:last-child {
+    transition: rotate 0.45s var(--m50-spring);
+  }
+  [data-slot='select-trigger']:is([data-popup-open], [aria-expanded='true']) > svg:last-child {
+    rotate: 180deg;
+  }
+
+  /* 44 · skeletons shimmer in the theme's own colour */
+  [data-slot='skeleton'],
+  .animate-pulse.bg-au-card-2 {
+    background-image: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--au-card) 75%, transparent) 50%,
+      transparent 70%
+    );
+    background-size: 200% 100%;
+    animation: m50-shimmer 1.6s linear infinite;
+  }
+
+  /* 45 + 46 · hero: a pool of light follows the pointer; the tint follows the time of day */
+  .bg-au-hero {
+    background-image:
+      radial-gradient(
+        440px circle at var(--m50-sx, 78%) var(--m50-sy, 20%),
+        color-mix(in srgb, var(--au-accent) 20%, transparent),
+        transparent 70%
+      ),
+      linear-gradient(var(--m50-tint, transparent), var(--m50-tint, transparent)), var(--au-hero);
+  }
+  &[data-daypart='morning'] {
+    --m50-tint: rgb(255 214 150 / 0.14);
+  }
+  &[data-daypart='evening'] {
+    --m50-tint: rgb(255 140 120 / 0.12);
+  }
+  &[data-daypart='night'] {
+    --m50-tint: rgb(70 90 190 / 0.12);
+  }
+
+  /* 47 · the hero's rings breathe */
+  .m50-deco {
+    transform-origin: center;
+    animation: m50-breathe 9s var(--m50-inout) infinite alternate;
+  }
+
+  /* 48 · sign-in: the mark springs in, the form follows */
+  .m50-auth img {
+    animation: m50-pop-in 0.7s var(--m50-spring) backwards;
+  }
+  .m50-auth > div > *,
+  .m50-auth form > * {
+    animation: m50-rise 0.6s var(--m50-out) backwards;
+  }
+  .m50-auth > div > :nth-child(2),
+  .m50-auth form > :nth-child(1) {
+    animation-delay: 80ms;
+  }
+  .m50-auth > div > :nth-child(3),
+  .m50-auth form > :nth-child(2) {
+    animation-delay: 140ms;
+  }
+  .m50-auth > div > :nth-child(n + 4),
+  .m50-auth form > :nth-child(n + 3) {
+    animation-delay: 200ms;
+  }
+
+  /* 50 · a ring that reaches 100% throws off rays once */
+  .m50-ray {
+    animation: m50x-ray 0.8s var(--m50-out) 0.75s;
+  }
+}
+
+/* The sign-in and error pages have no motion level; honour the OS setting. */
+@media (prefers-reduced-motion: reduce) {
+  .m50-auth *,
+  .m50-float,
+  .m50-version,
+  .m50-version button::after,
+  .m50-route,
+  .m50-ray {
+    animation: none !important;
+  }
+  .m50-top,
+  .m50-net,
+  .m50-tab-ind,
+  .m50-tip {
+    transition: none !important;
+  }
+}

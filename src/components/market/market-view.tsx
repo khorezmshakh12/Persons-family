@@ -60,11 +60,14 @@ type ShopFilter = 'all' | 'wishlist' | MarketCategory;
 function WishlistHeart({ item }: { item: MarketItemRow }) {
   const t = useTranslations('market');
   const [on, setOn] = useState(item.wishlisted);
+  // Only a tap that adds the item pops the heart — not hearts already on at load.
+  const [pop, setPop] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function toggle() {
     const next = !on;
     setOn(next);
+    setPop(next);
     startTransition(async () => {
       const result = await toggleMarketWishlistAction(item.id);
       if (result.error) {
@@ -82,7 +85,8 @@ function WishlistHeart({ item }: { item: MarketItemRow }) {
       aria-pressed={on}
       aria-label={on ? t('wishlist.remove') : t('wishlist.add')}
       title={on ? t('wishlist.remove') : t('wishlist.add')}
-      className="tap-scale flex size-8 items-center justify-center rounded-full border border-au-line bg-au-card text-au-muted shadow-sm transition-colors hover:text-red-600"
+      data-pop={pop || undefined}
+      className="m50-heart tap-scale flex size-8 items-center justify-center rounded-full border border-au-line bg-au-card text-au-muted shadow-sm transition-colors hover:text-red-600"
     >
       <Heart className={cn('size-4', on && 'fill-red-500 text-red-500')} />
     </button>

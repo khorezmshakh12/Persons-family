@@ -41,15 +41,23 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = "default",
+  children,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
+      className={cn(tabsListVariants({ variant }), "relative", className)}
       {...props}
-    />
+    >
+      {children}
+      {/* The pill that slides between tabs (motion-50.css). The line variant
+          keeps its own underline. */}
+      {variant === "default" && (
+        <TabsPrimitive.Indicator data-slot="tabs-indicator" className="m50-tab-ind" />
+      )}
+    </TabsPrimitive.List>
   )
 }
 
