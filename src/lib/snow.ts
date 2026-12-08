@@ -18,9 +18,14 @@ const EVENT = 'persons-snow-change';
 /** Flake size multiplier per mode ('medium' is the approved prototype size). */
 export const SNOW_SCALE: Record<Exclude<SnowMode, 'off'>, number> = { small: 0.7, medium: 1, large: 1.45 };
 
-/** Flake colour as an `r,g,b` triple: white disappears on the light themes,
- * so those get an icy blue; dark themes get plain white. */
-export const SNOW_RGB = { light: '112,158,220', dark: '255,255,255' } as const;
+/** Flake palette as `r,g,b` triples. White disappears on the light themes,
+ * so those get an icy blue (deeper at the core, lighter at the tips); dark
+ * themes get white with a faint blue glow. */
+export const SNOW_PALETTE = {
+  light: { core: '74,128,206', edge: '128,176,232', glow: '120,170,235', glowAlpha: 0.55 },
+  dark: { core: '255,255,255', edge: '226,238,255', glow: '150,195,255', glowAlpha: 0.9 },
+} as const;
+export type SnowPalette = (typeof SNOW_PALETTE)[keyof typeof SNOW_PALETTE];
 
 export function isSnowMode(v: unknown): v is SnowMode {
   return typeof v === 'string' && (SNOW_MODES as readonly string[]).includes(v);
