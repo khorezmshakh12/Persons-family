@@ -108,7 +108,7 @@ export function WeekBarChart({
                 style={{ top: 30 + g * 46 }}
               />
             ))}
-            {bars.map((bar) => {
+            {bars.map((bar, barIndex) => {
               const ratio = bar.total > 0 ? bar.complete / bar.total : 0;
               const height = bar.total > 0 ? Math.max(8, ratio * 100) : 8;
               const label = t('lessonTooltip', { complete: bar.complete, total: bar.total });
@@ -116,17 +116,22 @@ export function WeekBarChart({
                 <div key={bar.key} className="relative z-10 flex h-full flex-1 flex-col items-center justify-end gap-2">
                   <div className="flex w-full flex-1 items-end">
                     <div
-                      title={label}
+                      aria-label={label}
                       className={cn(
-                        'relative w-full rounded-[8px_8px_4px_4px]',
+                        'm50-bar m50-bar-h relative w-full rounded-[8px_8px_4px_4px]',
                         bar.highlight
                           ? 'bg-linear-to-b from-au-accent to-au-accent/55'
                           : bar.future
                             ? 'au-hatch border border-dashed border-au-line'
                             : 'bg-au-chart-4',
                       )}
-                      style={{ height: `${height}%` }}
+                      style={{ height: `${height}%`, animationDelay: `${barIndex * 45}ms` }}
                     >
+                      {!bar.highlight && bar.total > 0 && (
+                        <span className="m50-tip absolute -top-[30px] left-1/2 z-10 -translate-x-1/2 rounded-md bg-au-primary px-2 py-1 text-xs font-bold whitespace-nowrap text-white tabular-nums">
+                          {label}
+                        </span>
+                      )}
                       {bar.highlight && (
                         <span className="absolute -top-[34px] left-1/2 -translate-x-1/2 rounded-md bg-au-primary px-2 py-1 text-xs font-bold whitespace-nowrap text-white tabular-nums after:absolute after:-bottom-1 after:left-1/2 after:size-2 after:-translate-x-1/2 after:rotate-45 after:bg-au-primary">
                           {label}

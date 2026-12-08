@@ -62,7 +62,7 @@ export const NAV_ITEM_ACTIVE =
 
 /** Card title row: title left, muted "Batafsil →" link right. */
 export const CARD_TITLE = 'text-[15px] leading-5 font-bold text-au-ink';
-export const CARD_LINK = 'text-xs font-semibold text-au-muted hover:text-au-ink transition-colors';
+export const CARD_LINK = 'au-link text-xs font-semibold text-au-muted hover:text-au-ink transition-colors';
 
 /** Loading skeleton bar */
 export const SKELETON = 'animate-pulse rounded-au-ctl bg-au-card-2';

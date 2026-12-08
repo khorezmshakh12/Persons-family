@@ -19,7 +19,7 @@ export function AuthCard({
     // to the whole app. `animate-fade-in-up` is a `both`-fill keyframe whose
     // `from` is opacity:0 — if it ever stalls (as `animate-page-enter` did on
     // the app wrapper), the login screen goes blank. Not worth the risk here.
-    <div className="relative z-10 w-full max-w-md rounded-au-card border border-au-line bg-au-card p-10 text-au-ink shadow-au-card">
+    <div className="m50-auth relative z-10 w-full max-w-md rounded-au-card border border-au-line bg-au-card p-10 text-au-ink shadow-au-card">
       <div className="flex flex-col items-center gap-1 text-center">
         {/* unoptimized: next/image's optimizer doesn't correctly prefix the
          * basePath onto its internal url= query param when this app is

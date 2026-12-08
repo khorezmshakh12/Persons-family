@@ -29,10 +29,14 @@ export function DonutChart({
       <div className="relative mx-auto mt-1 mb-3.5" style={{ width: size, height: size }}>
         <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--au-chart-4)" strokeWidth="12" />
-          {arcs.map(({ slice, len, offset }) =>
-            len > 0 ? (
+          {arcs.map(({ slice, len, offset }) => {
+            // Direction a hovered slice steps out in: along its middle angle.
+            const mid = ((offset + len / 2) / c) * 2 * Math.PI;
+            return len > 0 ? (
               <circle
                 key={slice.label}
+                className="m50-arc"
+                style={{ ['--dx' as string]: (Math.cos(mid) * 2.5).toFixed(2), ['--dy' as string]: (Math.sin(mid) * 2.5).toFixed(2) }}
                 cx="50"
                 cy="50"
                 r={r}
@@ -42,10 +46,10 @@ export function DonutChart({
                 strokeDasharray={`${len} ${c}`}
                 strokeDashoffset={-offset}
               />
-            ) : null,
-          )}
+            ) : null;
+          })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <b className="text-[32px] leading-[34px] font-bold text-au-ink tabular-nums">{total}</b>
           <span className="text-xs text-au-muted">{centerLabel}</span>
         </div>

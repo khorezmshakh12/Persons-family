@@ -86,7 +86,7 @@ export function VersionWatcher() {
   if (!stale) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-100 flex items-center justify-center gap-3 border-t border-amber-400/40 bg-amber-500/95 px-4 py-2.5 text-sm font-medium text-black shadow-lg">
+    <div className="m50-version fixed inset-x-0 bottom-0 z-100 flex items-center justify-center gap-3 border-t border-amber-400/40 bg-amber-500/95 px-4 py-2.5 text-sm font-medium text-black shadow-lg">
       <span>{t('newVersion')}</span>
       <button
         type="button"

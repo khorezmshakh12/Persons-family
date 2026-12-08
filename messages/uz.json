@@ -22,6 +22,9 @@
       "year": "Yil"
     },
     "newVersion": "Saytning yangi versiyasi chiqdi. To‘g‘ri ishlashi uchun sahifani yangilang.",
+    "offline": "Internet uzildi",
+    "backOnline": "Internet qayta ulandi",
+    "backToTop": "Tepaga qaytish",
     "reload": "Yangilash"
   },
   "nav": {

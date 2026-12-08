@@ -208,8 +208,9 @@ export function MarketImageField({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
+          data-drag={isDragOver || undefined}
           className={cn(
-            'group flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-all duration-200 outline-none select-none cursor-pointer',
+            'm50-drop group flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center transition-all duration-200 outline-none select-none cursor-pointer',
             isDragOver
               ? 'border-au-accent bg-au-accent-soft ring-2 ring-au-accent/40'
               : 'border-au-line bg-au-card-2 hover:border-au-faint hover:bg-au-card-2 focus-visible:border-au-accent focus-visible:ring-2 focus-visible:ring-au-accent/40',

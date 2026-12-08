@@ -365,7 +365,7 @@ export function NotificationBell({
                 })}
               </div>
 
-              <div className="max-h-[min(28rem,65vh)] overflow-y-auto overscroll-contain p-1.5">
+              <div data-stagger className="max-h-[min(28rem,65vh)] overflow-y-auto overscroll-contain p-1.5">
                 {shown.length === 0 ? (
                   <p className="px-3 py-10 text-center text-sm text-au-muted">
                     {view === 'action' ? t('noAction') : view === 'unread' ? t('noUnread') : t('empty')}
