@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { localizeMonths } from '@/lib/month-names';
 import { roleLabel } from '@/lib/roles';
 import { cn } from '@/lib/utils';
+import { CountUp } from '@/components/motion/count-up';
 import type { IssueStats } from '@/lib/actions/issue-stats';
 
 const CATEGORIES = ['sayt_it', 'texnik_jihoz', 'oquv_jarayoni', 'moliya', 'xodimlar', 'boshqa', 'none'];
@@ -55,7 +56,9 @@ export function IssuesStats({ stats }: { stats: IssueStats | null }) {
                 <Icon className="size-3.5" />
               </span>
             </div>
-            <span className="text-2xl font-bold tracking-tight text-au-ink tabular-nums">{v}</span>
+            <span className="text-2xl font-bold tracking-tight text-au-ink tabular-nums">
+              <CountUp value={String(v)} />
+            </span>
             <span className="text-[11px] leading-snug text-au-faint">{d}</span>
           </div>
         ))}
