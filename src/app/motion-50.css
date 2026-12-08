@@ -828,6 +828,265 @@ html:not([data-motion-level='off']) {
   }
 }
 
+
+/* ---------- Sections pass: keyframes ------------------------------------- */
+@keyframes m50-num {
+  from {
+    transform: translateY(38%);
+  }
+}
+@keyframes m50-seg {
+  from {
+    transform: scale(0.92);
+  }
+}
+@keyframes m50-wiggle {
+  20% {
+    rotate: -12deg;
+  }
+  45% {
+    rotate: 10deg;
+  }
+  70% {
+    rotate: -5deg;
+  }
+}
+@keyframes m50-fly {
+  40% {
+    translate: 5px -5px;
+  }
+  41% {
+    translate: -5px 5px;
+  }
+}
+@keyframes m50-twinkle {
+  40% {
+    scale: 1.25;
+    rotate: 14deg;
+  }
+}
+@keyframes m50-drop {
+  40% {
+    translate: 0 3px;
+  }
+}
+@keyframes m50-lift {
+  40% {
+    translate: 0 -3px;
+  }
+}
+@keyframes m50-blink {
+  45% {
+    scale: 1 0.15;
+  }
+}
+@keyframes m50-head {
+  from {
+    transform: translateX(-14px);
+  }
+}
+/* ======================================================================== */
+/* SECTIONS PASS — the same language carried into every section's own parts:
+   cards, card grids, stat numbers, icons, charts, inset rows, panels. All of
+   it hooks class sets and library markup that every section shares, so a new
+   page picks it up without opting in. */
+html:not([data-motion-level='off']) {
+  /* 51 · a soft light follows the pointer across any card (vars: motion-fx) */
+  .app-main .shadow-au-card.bg-au-card:not(.cursor-pointer) {
+    background-image: radial-gradient(
+      380px circle at var(--mx, -999px) var(--my, -999px),
+      color-mix(in srgb, var(--au-accent) 8%, transparent),
+      transparent 70%
+    );
+  }
+
+  /* 52 · card grids and stacks deal themselves out */
+  .app-main :is(.grid, .flex-col) > .shadow-au-card {
+    animation: m50-rise 0.55s var(--m50-out) backwards;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(4) {
+    animation-delay: 150ms;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(5) {
+    animation-delay: 200ms;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(6) {
+    animation-delay: 250ms;
+  }
+  .app-main :is(.grid, .flex-col) > .shadow-au-card:nth-child(n + 7) {
+    animation-delay: 300ms;
+  }
+
+  /* 53 · inset rows (metric rows, list items inside a card) follow in a wave */
+  .app-main .flex-col > :is(.rounded-xl, .rounded-au-ctl).border.border-au-line.bg-au-card-2 {
+    animation: m50-rise 0.45s var(--m50-out) backwards;
+  }
+  .app-main .flex-col > :is(.rounded-xl, .rounded-au-ctl).border.border-au-line.bg-au-card-2:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .app-main .flex-col > :is(.rounded-xl, .rounded-au-ctl).border.border-au-line.bg-au-card-2:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .app-main .flex-col > :is(.rounded-xl, .rounded-au-ctl).border.border-au-line.bg-au-card-2:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .app-main .flex-col > :is(.rounded-xl, .rounded-au-ctl).border.border-au-line.bg-au-card-2:nth-child(n + 5) {
+    animation-delay: 160ms;
+  }
+
+  /* 54 · headline numbers step up into place */
+  .app-main .tabular-nums.font-bold:is(.text-2xl, .text-3xl, .text-\[26px\], .text-\[30px\], .text-\[32px\], .text-\[40px\]) {
+    animation: m50-num 0.7s var(--m50-spring) 0.1s backwards;
+  }
+
+  /* 55 · a card's icon tile answers when the card is hovered */
+  .shadow-au-card .grid.place-items-center:is(.size-7, .size-8, .size-\[30px\], .size-9, .size-10) > svg {
+    transition:
+      rotate 0.5s var(--m50-spring),
+      scale 0.5s var(--m50-spring);
+  }
+  .shadow-au-card:hover .grid.place-items-center:is(.size-7, .size-8, .size-\[30px\], .size-9, .size-10) > svg {
+    rotate: -8deg;
+    scale: 1.14;
+  }
+
+  /* 56 · pictures inside a card ease closer on hover */
+  .shadow-au-card img.object-cover {
+    transition: scale 0.7s var(--m50-out);
+  }
+  .shadow-au-card:hover img.object-cover {
+    scale: 1.05;
+  }
+
+  /* 57 · tab panels and sheets settle in when they open */
+  [data-slot='tabs-content'] {
+    animation: m50-rise 0.45s var(--m50-out) backwards;
+  }
+  [data-slot='sheet-content'] > :is([data-slot='sheet-header'], form, div, [data-slot='sheet-footer']) {
+    animation: m50-rise 0.5s var(--m50-out) 0.08s backwards;
+  }
+
+  /* 58 · segmented controls: the chosen segment presses in */
+  [role='tablist'] > [role='tab'][aria-selected='true']:not([data-slot]) {
+    animation: m50-seg 0.35s var(--m50-spring);
+  }
+
+  /* 59 · every progress bar fills from its start */
+  [data-slot='progress-indicator'] {
+    transform-origin: left;
+    animation: m50-grow-x 0.9s var(--m50-out) 0.15s backwards;
+  }
+
+  /* 60 · badges land with a small spring */
+  [data-slot='badge'] {
+    animation: m50-pop-in 0.5s var(--m50-spring) backwards;
+  }
+
+  /* 61 · section headings slide in with the scroll (scroll-driven, no JS) */
+  @supports (animation-timeline: view()) {
+    .app-main :is(h2, h3).font-display,
+    .app-main section > :is(h2, h3):first-child {
+      animation: m50-head linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+  }
+
+  /* 62–75 · icons act out what their button does, on hover */
+  :is(button, a, [role='button']) svg[class*='lucide'] {
+    transition:
+      rotate 0.45s var(--m50-spring),
+      scale 0.45s var(--m50-spring),
+      translate 0.45s var(--m50-spring);
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-trash'], [class*='lucide-paperclip'], [class*='lucide-bell']) {
+    transform-origin: 50% 15%;
+    animation: m50-wiggle 0.6s var(--m50-out);
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-pencil'], [class*='lucide-pen']) {
+    rotate: -14deg;
+    translate: 1px -1px;
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-plus'] {
+    rotate: 90deg;
+  }
+  :is(button, a, [role='button']):hover svg.lucide-x {
+    rotate: 90deg;
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-send'] {
+    animation: m50-fly 0.55s var(--m50-inout);
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-search'] {
+    scale: 1.18;
+    rotate: -8deg;
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-sparkles'], [class*='lucide-star'], [class*='lucide-wand']) {
+    animation: m50-twinkle 0.6s var(--m50-out);
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-chevron-right'], [class*='lucide-arrow-right'], [class*='lucide-log-out']) {
+    translate: 3px 0;
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-chevron-left'], [class*='lucide-arrow-left']) {
+    translate: -3px 0;
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-undo'], [class*='lucide-rotate-ccw']) {
+    rotate: -160deg;
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-refresh'], [class*='lucide-rotate-cw']) {
+    rotate: 180deg;
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-settings'] {
+    rotate: 60deg;
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-download'] {
+    animation: m50-drop 0.5s var(--m50-out);
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-upload'], [class*='lucide-external-link']) {
+    animation: m50-lift 0.5s var(--m50-out);
+  }
+  :is(button, a, [role='button']):hover svg[class*='lucide-eye'] {
+    animation: m50-blink 0.45s var(--m50-inout);
+  }
+  :is(button, a, [role='button']):hover svg:is([class*='lucide-copy'], [class*='lucide-filter'], [class*='lucide-save']) {
+    scale: 1.16;
+  }
+
+  /* 76–80 · charts (recharts): the tooltip glides, the active point pulses,
+     slices and bars answer the pointer */
+  .recharts-tooltip-wrapper {
+    transition: transform 0.28s var(--m50-out) !important;
+  }
+  .recharts-active-dot circle {
+    transition: r 0.3s var(--m50-spring);
+  }
+  .recharts-pie-sector {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.45s var(--m50-spring);
+  }
+  .recharts-pie-sector:hover {
+    transform: scale(1.05);
+  }
+  .recharts-bar-rectangle {
+    transition: filter 0.2s;
+  }
+  .recharts-bar-rectangle:hover {
+    filter: brightness(0.9) saturate(1.2);
+  }
+  .recharts-legend-item {
+    transition: translate 0.4s var(--m50-spring);
+  }
+  .recharts-legend-item:hover {
+    translate: 0 -2px;
+  }
+}
+
 /* The sign-in and error pages have no motion level; honour the OS setting. */
 @media (prefers-reduced-motion: reduce) {
   .m50-auth *,

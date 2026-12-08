@@ -7,6 +7,7 @@ import { computeKpiScore } from '@/lib/kpi';
 import { ManageMetricDialog } from './manage-metric-dialog';
 import { MetricRow } from './metric-row';
 import { KpiScoreChart } from './kpi-score-chart';
+import { CountUp } from '@/components/motion/count-up';
 
 export async function KpiSection({ staffId, canManage, month: picked }: { staffId: string; canManage: boolean; month?: string }) {
   const t = await getTranslations('kpi');
@@ -59,7 +60,7 @@ export async function KpiSection({ staffId, canManage, month: picked }: { staffI
           {t('overallScore')} · {t('currentMonth')}
         </span>
         <span className="text-3xl font-bold tabular-nums text-au-ink">
-          {overallScore != null ? Math.round(overallScore) : '—'}
+          {overallScore != null ? <CountUp value={String(Math.round(overallScore))} /> : '—'}
         </span>
       </div>
 

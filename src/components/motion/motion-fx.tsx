@@ -23,7 +23,8 @@ function daypart(): 'morning' | 'day' | 'evening' | 'night' {
  *  - html[data-scrolled] (header lift) and the back-to-top button
  *  - the route loading bar: starts on an in-app link click, ends on arrival
  *  - press ripple and the primary button's pull toward the pointer
- *  - the hero's pointer-following light and time-of-day tint
+ *  - the hero's pointer-following light and time-of-day tint, and the same
+ *    light on whichever card is under the pointer
  *  - cards below the fold settling in as they scroll into view
  *  - the connection strip (offline / back online)
  *
@@ -153,6 +154,7 @@ export function MotionFx() {
     let raf = 0;
     let last: PointerEvent | null = null;
     let pulled: HTMLElement | null = null;
+    let lit: HTMLElement | null = null;
 
     const release = () => {
       if (pulled) pulled.style.translate = '';
@@ -182,6 +184,18 @@ export function MotionFx() {
         const r = hero.getBoundingClientRect();
         hero.style.setProperty('--m50-sx', `${e.clientX - r.left}px`);
         hero.style.setProperty('--m50-sy', `${e.clientY - r.top}px`);
+      }
+      // The card under the pointer carries the light; the one just left lets go of it.
+      const card = target?.closest?.('.shadow-au-card') as HTMLElement | null;
+      if (card !== lit && lit) {
+        lit.style.removeProperty('--mx');
+        lit.style.removeProperty('--my');
+      }
+      lit = card;
+      if (card) {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+        card.style.setProperty('--my', `${e.clientY - r.top}px`);
       }
       const btn = target?.closest?.('.btn-motion.bg-au-primary') as HTMLElement | null;
       if (btn !== pulled) release();
