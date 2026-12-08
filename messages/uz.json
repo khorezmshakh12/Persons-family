@@ -2370,6 +2370,27 @@
       "hint": "Haqiqiy baliqlar suzib yuradi."
     }
   },
+  "snowSettings": {
+    "title": "Qor",
+    "description": "Qishda (dekabr–fevral) sayt ustida qor yog‘adi. Shu qurilmada saqlanadi.",
+    "active": "Faol",
+    "off": {
+      "name": "O‘chiq",
+      "hint": "Qor yog‘maydi."
+    },
+    "small": {
+      "name": "Mayda",
+      "hint": "Kichik, ko‘zga tashlanmaydigan parchalar."
+    },
+    "medium": {
+      "name": "O‘rtacha",
+      "hint": "Odatdagi o‘lcham."
+    },
+    "large": {
+      "name": "Yirik",
+      "hint": "Katta, aniq ko‘rinadigan parchalar."
+    }
+  },
   "ops": {
     "method": {
       "cash": "Naqd",

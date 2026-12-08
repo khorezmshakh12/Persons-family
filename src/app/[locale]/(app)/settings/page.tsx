@@ -3,6 +3,8 @@ import { getAuthState } from '@/lib/auth/session';
 import { ThemeSettingsCard } from '@/components/theme/theme-settings-card';
 import { MotionSettingsCard } from '@/components/theme/motion-settings-card';
 import { BgSettingsCard } from '@/components/theme/bg-settings-card';
+import { SnowSettingsCard } from '@/components/theme/snow-settings-card';
+import { isSnowSeason } from '@/lib/snow';
 import { ProfileSection } from '@/components/settings/profile-section';
 import { TelegramConnectSection } from '@/components/settings/telegram-connect-section';
 import { AnnouncementSection } from '@/components/settings/announcement-section';
@@ -37,6 +39,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tTheme = await getTranslations('themeSettings');
   const tMotion = await getTranslations('motionSettings');
   const tBg = await getTranslations('bgSettings');
+  const tSnow = await getTranslations('snowSettings');
   const tp = await getTranslations('pg.set');
   const { profile } = await getAuthState();
   if (!profile) return null; // layout redirects to /login
@@ -83,6 +86,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card title={tBg('title')} subtitle={tBg('description')}>
           <BgSettingsCard />
         </Card>
+        {isSnowSeason() && (
+          <Card title={tSnow('title')} subtitle={tSnow('description')}>
+            <SnowSettingsCard />
+          </Card>
+        )}
       </>
     );
   } else if (sec === 'telegram') {
