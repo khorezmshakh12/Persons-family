@@ -16,7 +16,8 @@ export const CRM_BOT_SECRET = process.env.CRM_BOT_SECRET;
 
 type TgContact = { phone_number?: string; user_id?: number };
 type TgMessage = { chat: { id: number }; from?: { id: number; username?: string }; text?: string; contact?: TgContact };
-export type TgUpdate = { message?: TgMessage };
+type TgCallback = { id: string; from: { id: number }; data?: string; message?: { chat: { id: number }; message_id: number } };
+export type TgUpdate = { message?: TgMessage; callback_query?: TgCallback };
 
 // CRM lid-botidan ixtiyoriy chatga xabar yuborish (lead-message route uchun).
 // Token yo'q bo'lsa yoki xatolik bo'lsa false qaytaradi.
@@ -114,19 +115,93 @@ async function connectKnown(chatId: number, phone: string, username: string | nu
 const connectedText = (names: string[]) =>
   `✅ Siz <b>${names.map(escapeTelegramText).join(', ')}</b> ning vakili sifatida ulandingiz.\nMarkazdan davomat, to‘lov va e’lonlar shu yerga keladi.`;
 
+const OFERTA_URL = 'https://claude.ai/artifact/7anQNUj1sA6aDJLND1bkCA';
+const OFERTA_VERSION = '1.0';
+
+const CHOOSE_KB = {
+  inline_keyboard: [
+    [{ text: '🆕 Yangi o‘quvchi', callback_data: 'new' }],
+    [{ text: '🎓 Persons o‘quvchisi', callback_data: 'old' }],
+  ],
+};
+const OFERTA_KB = {
+  inline_keyboard: [
+    [{ text: '📄 Ofertani o‘qish', url: OFERTA_URL }],
+    [{ text: '✅ Tanishdim va roziman', callback_data: 'oferta_ok' }],
+  ],
+};
+
+const setStep = (chatId: number, step: string) =>
+  sql`update crm_bot_sessions set step = ${step}, updated_at = now() where chat_id = ${chatId}`;
+
 async function welcome(chatId: number) {
   await sql`
     insert into crm_bot_sessions (chat_id, step, phone, updated_at)
-    values (${chatId}, 'await_phone', null, now())
-    on conflict (chat_id) do update set step = 'await_phone', phone = null, updated_at = now()`;
+    values (${chatId}, 'choose', null, now())
+    on conflict (chat_id) do update set step = 'choose', phone = null, updated_at = now()`;
+  await send(chatId, 'Assalomu alaykum! 👋\nPersons Education ga xush kelibsiz.\n\nKimsiz?', CHOOSE_KB);
+}
+
+async function sendOferta(chatId: number, prefix = '') {
+  await setStep(chatId, 'await_oferta');
   await send(
     chatId,
-    'Assalomu alaykum! 👋\nPersons Education ga xush kelibsiz.\nRo‘yxatdan o‘tish uchun telefon raqamingizni yuboring 👇',
-    CONTACT_KB,
+    `${prefix}Ro‘yxatdan o‘tishdan oldin ommaviy oferta bilan tanishing.\n\n` +
+      '<b>Eng muhim shartlar qisqacha:</b>\n' +
+      '• Oylik to‘lov oldindan, o‘quv oyining birinchi darsigacha to‘lanadi.\n' +
+      '• Bir o‘quv oyi — 12 ta asosiy dars. Bonus darslar bepul.\n' +
+      '• Sababsiz qoldirilgan darslar qayta o‘tilmaydi va puli qaytarilmaydi.\n' +
+      '• 3 marta sababsiz dars qoldirgan o‘quvchi guruhdan chetlatilishi mumkin.\n' +
+      '• O‘qishni istalgan vaqtda to‘xtatish mumkin: o‘tilmagan darslar puli qaytariladi.\n' +
+      '• 18 yoshga to‘lmagan o‘quvchi uchun ota-onasi rozilik beradi.\n\n' +
+      'To‘liq matnni o‘qib chiqing va «✅ Tanishdim va roziman» tugmasini bosing.',
+    OFERTA_KB,
   );
 }
 
+async function handleCallback(cb: TgCallback): Promise<void> {
+  await tg('answerCallbackQuery', { callback_query_id: cb.id });
+  const chatId = cb.message?.chat.id;
+  const messageId = cb.message?.message_id;
+  if (!chatId) return;
+  const [session] = await sql<{ step: string; phone: string | null }[]>`
+    select step, phone from crm_bot_sessions where chat_id = ${chatId}`;
+  if (!session) {
+    await welcome(chatId);
+    return;
+  }
+  const dropButtons = () => tg('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId });
+
+  if (cb.data === 'new' && session.step === 'choose') {
+    await dropButtons();
+    await sendOferta(chatId);
+    return;
+  }
+  if (cb.data === 'old' && session.step === 'choose') {
+    await dropButtons();
+    await setStep(chatId, 'await_phone');
+    await send(chatId, 'Telefon raqamingizni yuboring — sizni bazadan topamiz 👇', CONTACT_KB);
+    return;
+  }
+  if (cb.data === 'oferta_ok' && session.step === 'await_oferta') {
+    await dropButtons();
+    if (session.phone) {
+      // «Persons o'quvchisi» yo'lidan kelgan, raqami bazada topilmagan — raqam allaqachon bor.
+      await setStep(chatId, 'await_name_ok');
+      await send(chatId, '✅ Rahmat! Endi ism va familyangizni yozing (masalan: <b>Ali Valiyev</b>).', REMOVE_KB);
+    } else {
+      await setStep(chatId, 'await_phone_new');
+      await send(chatId, '✅ Rahmat! Endi telefon raqamingizni yuboring 👇', CONTACT_KB);
+    }
+  }
+  // Eski yoki takroriy tugma bosilsa — jim e'tiborsiz qoldiriladi.
+}
+
 export async function handleBotUpdate(update: TgUpdate): Promise<void> {
+  if (update.callback_query) {
+    await handleCallback(update.callback_query);
+    return;
+  }
   const msg = update.message;
   if (!msg || !msg.chat) return;
   const chatId = msg.chat.id;
@@ -144,7 +219,17 @@ export async function handleBotUpdate(update: TgUpdate): Promise<void> {
     return;
   }
 
-  if (session.step === 'await_phone') {
+  if (session.step === 'choose') {
+    await send(chatId, 'Iltimos, quyidagilardan birini tanlang 👇', CHOOSE_KB);
+    return;
+  }
+  if (session.step === 'await_oferta') {
+    await send(chatId, 'Davom etish uchun oferta bilan tanishib, «✅ Tanishdim va roziman» tugmasini bosing.', OFERTA_KB);
+    return;
+  }
+
+  // await_phone — «Persons o'quvchisi»; await_phone_new — oferta qabul qilingandan keyin.
+  if (session.step === 'await_phone' || session.step === 'await_phone_new') {
     // Faqat o'z kontaktini qabul qilamiz; yoki yozilgan raqam.
     let phone: string | null = null;
     if (msg.contact?.phone_number && (!msg.contact.user_id || msg.contact.user_id === msg.from?.id)) {
@@ -168,12 +253,22 @@ export async function handleBotUpdate(update: TgUpdate): Promise<void> {
       await send(chatId, 'Kechirasiz, texnik xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.');
       return;
     }
-    await sql`update crm_bot_sessions set step = 'await_name', phone = ${phone}, updated_at = now() where chat_id = ${chatId}`;
+    await sql`update crm_bot_sessions set phone = ${phone}, updated_at = now() where chat_id = ${chatId}`;
+    if (session.step === 'await_phone') {
+      // Bazada yo'q — yangi o'quvchi sifatida oferta orqali davom etadi.
+      await send(chatId, 'Bu raqam o‘quvchilar bazasida topilmadi.', REMOVE_KB);
+      await sendOferta(chatId, 'Yangi o‘quvchi sifatida ro‘yxatdan o‘tamiz.\n');
+      return;
+    }
+    await setStep(chatId, 'await_name_ok');
     await send(chatId, 'Rahmat! ✅\nEndi ism va familyangizni yozing (masalan: <b>Ali Valiyev</b>).', REMOVE_KB);
     return;
   }
 
-  if (session.step === 'await_name') {
+  // await_name_ok — ofertaga rozi bo'lgan; await_name — yangilanishdan oldin boshlangan eski sessiyalar.
+  if (session.step === 'await_name' || session.step === 'await_name_ok') {
+    const ofertaLog = `Ommaviy ofertaga (${OFERTA_VERSION}-tahrir) Telegram botda «Tanishdim va roziman» tugmasi orqali rozilik berdi`;
+    const acceptedOferta = session.step === 'await_name_ok';
     const name = text.slice(0, 120);
     if (!name) {
       await send(chatId, 'Iltimos, ism va familyangizni yozing (masalan: Ali Valiyev).');
@@ -201,6 +296,7 @@ export async function handleBotUpdate(update: TgUpdate): Promise<void> {
           await sql`update crm_leads set telegram_chat_id = ${chatId}, telegram_username = ${username},
             name = coalesce(nullif(name, ''), ${name}), updated_at = now() where id = ${known.id}`;
           await sql`insert into crm_lead_log (lead_id, text) values (${known.id}, 'Telegram botga ulandi (telefon raqami orqali)')`;
+          if (acceptedOferta) await sql`insert into crm_lead_log (lead_id, text) values (${known.id}, ${ofertaLog})`;
         } else {
           // section_id = null → Operation HQ › Sales'dagi «Telegram» ustuni (CRM'da «So'rovlar»).
           const [owner] = await nextOwner();
@@ -209,6 +305,7 @@ export async function handleBotUpdate(update: TgUpdate): Promise<void> {
             values (null, ${name}, ${phone}, 'telegram', 'open', 'persons_lc', ${chatId}, ${username}, ${owner?.id ?? null})
             returning id`;
           await sql`insert into crm_lead_log (lead_id, text) values (${lead.id}, 'Telegram botda /start bosib ro‘yxatdan o‘tdi')`;
+          if (acceptedOferta) await sql`insert into crm_lead_log (lead_id, text) values (${lead.id}, ${ofertaLog})`;
           await notifyNewLead(lead.id, name, phone).catch((e) => console.error('[crm-bot] notify failed', e));
         }
         await send(chatId, `${greeting}\n\n✅ Arizangiz qabul qilindi!\nTez orada menejerlarimiz siz bilan bog‘lanadi.`, REMOVE_KB);
