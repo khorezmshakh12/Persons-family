@@ -3,8 +3,8 @@
 import { z } from 'zod';
 import { sql } from '@/lib/db/client';
 import { getAuthState } from '@/lib/auth/session';
-import { AGENIX_MODELS, isAnthropicKeyShape, sealKey, type AgenixModel } from '@/lib/agenix/core';
-import { agenixLevel, heldRoles, loadAgenixSettings, usedToday } from '@/lib/agenix/server';
+import { AGENIX_MODELS, isAgenixModel, isUsableKey, normalizeBaseUrl, sealKey, type AgenixModel } from '@/lib/agenix/core';
+import { agenixLevel, heldRoles, loadAgenixSettings, testAgenixKey, usedToday } from '@/lib/agenix/server';
 import { startOfTashkentMonthKey, tashkentDayKey } from '@/lib/time';
 import type { AiLevel } from '@/lib/api/core';
 
@@ -37,6 +37,7 @@ export type AgenixAdmin = {
   hint: string | null;
   sealed: boolean;
   readable: boolean;
+  baseUrl: string | null;
   model: AgenixModel;
   models: readonly AgenixModel[];
   dailyLimit: number;
@@ -67,6 +68,7 @@ export async function getAgenixAdminAction(): Promise<AgenixAdmin | { error: str
       hint: s.hint,
       sealed: s.sealed,
       readable: !!s.key,
+      baseUrl: s.baseUrl,
       model: s.model,
       models: AGENIX_MODELS,
       dailyLimit: s.dailyLimit,
@@ -80,27 +82,45 @@ export async function getAgenixAdminAction(): Promise<AgenixAdmin | { error: str
 
 const settingsSchema = z.object({
   key: z.string().trim().max(400).optional(),
-  model: z.enum(AGENIX_MODELS),
+  baseUrl: z.string().trim().max(300).optional(),
+  model: z.string().trim().refine(isAgenixModel),
   dailyLimit: z.number().int().min(0).max(1000),
 });
 
-/** CEO only. An empty `key` keeps the current one. */
-export async function saveAgenixSettingsAction(input: { key?: string; model: string; dailyLimit: number }): Promise<{ error?: string }> {
+/**
+ * CEO only. An empty `key` keeps the current one. Any Claude key is accepted
+ * (Anthropic's own or a gateway/reseller one, with its API address); before
+ * anything is saved, one tiny real call proves the key, address and model work.
+ */
+export async function saveAgenixSettingsAction(input: {
+  key?: string;
+  baseUrl?: string;
+  model: string;
+  dailyLimit: number;
+}): Promise<{ error?: string; detail?: string }> {
   const c = ceo(await getAuthState());
   if (!c.profile) return { error: c.error };
   const p = settingsSchema.safeParse(input);
   if (!p.success) return { error: 'invalidInput' };
   const key = p.data.key || '';
-  if (key && !isAnthropicKeyShape(key)) return { error: 'badKey' };
+  if (key && !isUsableKey(key)) return { error: 'badKey' };
+  const baseUrl = normalizeBaseUrl(p.data.baseUrl);
+  if (baseUrl === 'invalid') return { error: 'badUrl' };
   try {
+    const s = await loadAgenixSettings();
+    const useKey = key || s.key;
+    if (useKey && (key || baseUrl !== s.baseUrl || p.data.model !== s.model)) {
+      const t = await testAgenixKey(useKey, baseUrl, p.data.model);
+      if (!t.ok) return { error: t.code, detail: t.detail };
+    }
     if (key) {
       await sql`
-        update agenix_settings set api_key_enc = ${sealKey(key)}, key_hint = ${key.slice(-4)},
+        update agenix_settings set api_key_enc = ${sealKey(key)}, key_hint = ${key.slice(-4)}, base_url = ${baseUrl},
           model = ${p.data.model}, daily_limit = ${p.data.dailyLimit}, updated_by = ${c.profile.id}, updated_at = now()
         where id`;
     } else {
       await sql`
-        update agenix_settings set model = ${p.data.model}, daily_limit = ${p.data.dailyLimit},
+        update agenix_settings set base_url = ${baseUrl}, model = ${p.data.model}, daily_limit = ${p.data.dailyLimit},
           updated_by = ${c.profile.id}, updated_at = now()
         where id`;
     }
