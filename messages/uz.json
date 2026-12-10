@@ -2375,7 +2375,7 @@
   },
   "snowSettings": {
     "title": "Qor",
-    "description": "Qishda (dekabr–fevral) sayt ustida qor yog‘adi. Shu qurilmada saqlanadi.",
+    "description": "Qishda (dekabr–fevral) sayt ustida qor yog‘adi. Kompyuterda sichqonchaga 20 soniya tegmasangiz, qor to‘planib ekranni qoplaydi; sichqonchani qimirlatsangiz eriydi. Shu qurilmada saqlanadi.",
     "active": "Faol",
     "off": {
       "name": "O‘chiq",
@@ -2392,6 +2392,10 @@
     "large": {
       "name": "Yirik",
       "hint": "Katta, aniq ko‘rinadigan parchalar."
+    },
+    "sound": {
+      "name": "Qor ovozi",
+      "hint": "Qor to‘planayotganda mayin shitirlash eshitiladi."
     }
   },
   "ops": {

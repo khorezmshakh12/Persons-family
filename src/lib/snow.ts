@@ -27,6 +27,40 @@ export const SNOW_PALETTE = {
 } as const;
 export type SnowPalette = (typeof SNOW_PALETTE)[keyof typeof SNOW_PALETTE];
 
+/** Settled snow (the drift that builds up while nobody touches the mouse):
+ * bright on top, a cool shade lower down, a soft shadow along its crest so
+ * it still reads on the light themes. */
+export const PILE_PALETTE = {
+  light: { top: '255,255,255', bottom: '212,226,245', crest: 'rgba(70,105,160,0.34)' },
+  dark: { top: '250,252,255', bottom: '192,209,234', crest: 'rgba(0,0,0,0.38)' },
+} as const;
+export type PilePalette = (typeof PILE_PALETTE)[keyof typeof PILE_PALETTE];
+
+/** After this long with no mouse, key, wheel or touch, snow starts to settle. */
+export const SNOW_IDLE_MS = 20_000;
+/** Seconds of steady settling until the drift covers the whole screen. */
+export const SNOW_FILL_SECONDS = 180;
+
+export const SNOW_SOUND_KEY = 'persons-snow-sound';
+
+/** The hush of snow while it settles; on unless switched off. */
+export function readSnowSound(): boolean {
+  try {
+    return localStorage.getItem(SNOW_SOUND_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setSnowSound(on: boolean) {
+  try {
+    localStorage.setItem(SNOW_SOUND_KEY, on ? '1' : '0');
+  } catch {
+    /* storage blocked */
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
 export function isSnowMode(v: unknown): v is SnowMode {
   return typeof v === 'string' && (SNOW_MODES as readonly string[]).includes(v);
 }
