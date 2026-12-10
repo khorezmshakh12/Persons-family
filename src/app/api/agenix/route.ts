@@ -5,7 +5,7 @@ import { runAsApiPrincipal } from '@/lib/api/principal';
 import { runTool, toolsFor } from '@/lib/api/tools';
 import { ToolError } from '@/lib/api/core';
 import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
-import { addTokens, agenixClient, agenixLevel, auditAgenix, heldRoles, isAnthropicDirect, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
+import { addTokens, agenixLevel, auditAgenix, heldRoles, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
 import { tashkentDayKey } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -94,11 +94,7 @@ export async function POST(req: Request) {
     description: t.description,
     input_schema: t.input as Anthropic.Beta.BetaTool.InputSchema,
   }));
-  const client = agenixClient(settings.key, settings.baseUrl);
-  // Fallback beta and effort exist only on Anthropic's own API.
-  const extras: Pick<Anthropic.Beta.MessageCreateParams, 'output_config' | 'betas' | 'fallbacks'> = isAnthropicDirect(settings.key, settings.baseUrl)
-    ? { output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
-    : {};
+  const client = new Anthropic({ apiKey: settings.key, maxRetries: 2 });
   const sys = system({
     name: `${profile.first_name} ${profile.last_name}`.trim(),
     role: profile.role,
@@ -131,37 +127,6 @@ export async function POST(req: Request) {
     return results;
   }
 
-  /**
-   * One model turn. Streams by default; some gateways/resellers answer a
-   * streaming request with nothing ("request ended without sending any
-   * chunks"). Then this and every later turn of the request is asked
-   * without streaming and without the Anthropic-only extras, and the text is
-   * sent in one piece.
-   */
-  let plain = false;
-  async function ask(messages: Msg[], send: (o: unknown) => void) {
-    const base = { model: settings.model, max_tokens: 16000, system: sys, tools: apiTools, messages };
-    if (!plain) {
-      let got = false;
-      try {
-        const s = client.beta.messages.stream({ ...base, ...extras });
-        s.on('text', (v) => {
-          got = true;
-          send({ t: 'text', v });
-        });
-        return await s.finalMessage();
-      } catch (e) {
-        // A real answer from the API (bad key, limit, bad request) is final.
-        if (got || (e instanceof Anthropic.APIError && e.status)) throw e;
-        console.error('[agenix] stream failed, asking without streaming', e instanceof Error ? e.message.slice(0, 200) : e);
-        plain = true;
-      }
-    }
-    const msg = await client.beta.messages.create({ ...base, stream: false });
-    for (const b of msg.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
-    return msg;
-  }
-
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const enc = new TextEncoder();
@@ -174,7 +139,18 @@ export async function POST(req: Request) {
           messages.push({ role: 'user', content: await runCalls(pending, body.approve === true, send) });
         }
         for (let step = 0; step < MAX_STEPS; step++) {
-          const msg = await ask(messages, send);
+          const s = client.beta.messages.stream({
+            model: settings.model,
+            max_tokens: 16000,
+            system: sys,
+            tools: apiTools,
+            messages,
+            output_config: { effort: 'low' },
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
+          });
+          s.on('text', (v) => send({ t: 'text', v }));
+          const msg = await s.finalMessage();
           tokensIn += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
           tokensOut += msg.usage.output_tokens ?? 0;
           messages.push({ role: 'assistant', content: msg.content as Anthropic.Beta.BetaContentBlockParam[] });

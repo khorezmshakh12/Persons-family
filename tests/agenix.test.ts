@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cleanHistory, isAgenixModel, isUsableKey, normalizeBaseUrl, openKey, overLimit, sealKey, toolText, MAX_HISTORY } from '../src/lib/agenix/core';
+import { cleanHistory, isAnthropicKeyShape, openKey, overLimit, sealKey, toolText, MAX_HISTORY } from '../src/lib/agenix/core';
 
 process.env.AGENIX_SECRET ??= 'test-secret-for-agenix';
 
@@ -18,29 +18,10 @@ test('the AI key is stored encrypted and opens only unchanged', () => {
   assert.equal(openKey('garbage'), null);
 });
 
-test('any Claude key is accepted: Anthropic or a gateway/reseller one', () => {
-  assert.ok(isUsableKey('sk-ant-api03-abcdefghijklmnopqrstuvwxyz'));
-  assert.ok(isUsableKey('cr_0123456789abcdef0123456789abcdef'), 'a key that does not start with sk');
-  assert.ok(!isUsableKey('short'));
-  assert.ok(!isUsableKey('has a space in the middle of it'));
-  assert.ok(isAgenixModel('claude-opus-5-5'));
-  assert.ok(isAgenixModel('anthropic/claude-sonnet-5.5'), 'gateway model names are allowed');
-  assert.ok(!isAgenixModel('bad model'));
-});
-
-test('API address: https only, /v1 dropped, Anthropic itself = none', () => {
-  assert.equal(normalizeBaseUrl(''), null);
-  assert.equal(normalizeBaseUrl('https://api.anthropic.com/v1/'), null);
-  assert.equal(normalizeBaseUrl('https://gw.example.com/v1'), 'https://gw.example.com');
-  assert.equal(normalizeBaseUrl('https://gw.example.com/api/'), 'https://gw.example.com/api');
-  assert.equal(normalizeBaseUrl('http://gw.example.com'), 'invalid');
-  assert.equal(normalizeBaseUrl('https://u:p@gw.example.com'), 'invalid');
-  assert.equal(normalizeBaseUrl('not a url'), 'invalid');
-});
-
-test('a new key, address or model is tested with a real call before it is saved', () => {
-  const actions = readFileSync('src/lib/actions/agenix.ts', 'utf8');
-  assert.ok(actions.indexOf('testAgenixKey(') < actions.indexOf('update agenix_settings set api_key_enc = ${sealKey'));
+test('key shape: only Anthropic keys are accepted', () => {
+  assert.ok(isAnthropicKeyShape('sk-ant-api03-abcdefghijklmnopqrstuvwxyz'));
+  assert.ok(!isAnthropicKeyShape('sk-proj-abcdefghijklmnopqrstuvwxyz'));
+  assert.ok(!isAnthropicKeyShape('sk-ant-short'));
 });
 
 test('daily limit: CEO never limited, others stop at the limit', () => {
@@ -87,9 +68,4 @@ test('daily limit is taken before the model is called; key never sent to the bro
   const actions = readFileSync('src/lib/actions/agenix.ts', 'utf8');
   assert.ok(!/key:\s*s\.key/.test(actions), 'status/admin never return the key');
   assert.ok(actions.includes("heldRoles(profile).includes('ceo')"));
-});
-
-test('a provider that cannot stream still answers (asked again without streaming)', () => {
-  assert.ok(route.includes('client.beta.messages.create({ ...base, stream: false })'));
-  assert.ok(route.includes('if (got || (e instanceof Anthropic.APIError && e.status)) throw e;'), 'real API errors are not retried');
 });

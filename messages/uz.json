@@ -5740,7 +5740,7 @@
       "keyMissing": "kiritilmagan",
       "keyUnreadable": "o‘qib bo‘lmadi — qayta kiriting",
       "clear": "Kalitni o‘chirish",
-      "key": "Claude API kaliti (istalgan: Anthropic yoki boshqa provayder)",
+      "key": "Anthropic (Claude) API kaliti",
       "replaceKey": "Yangi kalit (bo‘sh qoldirsangiz, eskisi qoladi)",
       "model": "Model",
       "limit": "Kunlik limit (xodim boshiga)",
@@ -5763,23 +5763,10 @@
         "sessionExpired": "Sessiya tugagan, qayta kiring.",
         "forbidden": "Bu faqat CEO uchun.",
         "invalidInput": "Ma'lumot noto‘g‘ri.",
-        "badKey": "Kalit noto‘g‘ri kiritilgan (bo‘sh joysiz, kamida 16 belgi).",
+        "badKey": "Kalit «sk-ant-» bilan boshlanishi kerak.",
         "saveFailed": "Saqlanmadi, qayta urinib ko‘ring.",
-        "loadFailed": "Yuklanmadi.",
-        "badUrl": "API manzili https:// bilan boshlanishi kerak.",
-        "keyRejected": "Provayder kalitni qabul qilmadi. Kalitni yoki API manzilini tekshiring.",
-        "noCredit": "Kalit ishlaydi, lekin hisobda mablag‘ yoki limit qolmagan.",
-        "modelNotFound": "Bu model shu kalit bilan mavjud emas. Boshqa modelni tanlang.",
-        "unreachable": "API manziliga ulanib bo‘lmadi. Manzilni tekshiring.",
-        "testFailed": "Kalit tekshiruvdan o‘tmadi (xato {detail}). Hech narsa saqlanmadi."
-      },
-      "baseUrl": "API manzili (ixtiyoriy)",
-      "baseUrlHint": "Kalit Anthropic’dan bo‘lmasa (boshqa provayder yoki reseller), uning API manzilini yozing. Anthropic kaliti uchun bo‘sh qoldiring.",
-      "customModel": "Boshqa model…",
-      "customModelPh": "model nomi, masalan claude-sonnet-5-5",
-      "testing": "Kalit tekshirilmoqda…",
-      "provider": "Provayder:",
-      "providerAnthropic": "Anthropic"
+        "loadFailed": "Yuklanmadi."
+      }
     }
   }
 }
