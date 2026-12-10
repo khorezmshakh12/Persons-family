@@ -31,6 +31,10 @@ type ToolUse = Anthropic.Beta.BetaToolUseBlock;
 type Mode = 'stream' | 'plain' | 'openai';
 /** What format each provider address answered in (see ask()). */
 const providerMode = new Map<string, Mode>();
+/** Provider addresses that refused the effort setting. */
+const noEffort = new Set<string>();
+/** Longest silence allowed from the provider while it answers. */
+const IDLE_MS = 45_000;
 
 function system(p: { name: string; role: string; level: string; today: string }) {
   return [
@@ -98,11 +102,17 @@ export async function POST(req: Request) {
     description: t.description,
     input_schema: t.input as Anthropic.Beta.BetaTool.InputSchema,
   }));
-  const client = agenixClient(settings.key, settings.baseUrl);
-  // Fallback beta and effort exist only on Anthropic's own API.
-  const extras: Pick<Anthropic.Beta.MessageCreateParams, 'output_config' | 'betas' | 'fallbacks'> = isAnthropicDirect(settings.key, settings.baseUrl)
-    ? { output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
-    : {};
+  // No call may hang: 2 min per call at most (the SDK default is 10 min).
+  const client = agenixClient(settings.key, settings.baseUrl, { maxRetries: 1, timeout: 120_000 });
+  const direct = isAnthropicDirect(settings.key, settings.baseUrl);
+  // Low effort = fast answers. The fallback beta exists only on Anthropic's
+  // own API; a reseller gets just the effort, unless it once refused it.
+  const extras = (): Pick<Anthropic.Beta.MessageCreateParams, 'output_config' | 'betas' | 'fallbacks'> =>
+    direct
+      ? { output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
+      : settings.baseUrl && noEffort.has(settings.baseUrl)
+        ? {}
+        : { output_config: { effort: 'low' } };
   const sys = system({
     name: `${profile.first_name} ${profile.last_name}`.trim(),
     role: profile.role,
@@ -152,19 +162,41 @@ export async function POST(req: Request) {
   async function ask(messages: Msg[], send: (o: unknown) => void): Promise<Anthropic.Beta.BetaMessage> {
     const base = { model: settings.model, max_tokens: 16000, system: sys, tools: apiTools, messages };
     if (mode.v === 'stream') {
-      let got = false;
-      try {
-        const s = client.beta.messages.stream({ ...base, ...extras });
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let got = false;
+        let stalled = false;
+        const s = client.beta.messages.stream({ ...base, ...extras() });
+        // A provider that goes silent mid-answer must not leave the person
+        // waiting: no event for IDLE_MS → abort and ask again.
+        let timer = setTimeout(() => ((stalled = true), s.abort()), IDLE_MS);
+        s.on('streamEvent', () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => ((stalled = true), s.abort()), IDLE_MS);
+        });
         s.on('text', (v) => {
           got = true;
           send({ t: 'text', v });
         });
-        return await s.finalMessage();
-      } catch (e) {
-        // A real answer from the API (bad key, limit, bad request) is final.
-        if (got || (e instanceof Anthropic.APIError && e.status)) throw e;
-        console.error('[agenix] stream failed, asking without streaming', e instanceof Error ? e.message.slice(0, 200) : e);
-        remember('plain');
+        try {
+          return await s.finalMessage();
+        } catch (e) {
+          if (!direct && settings.baseUrl && e instanceof Anthropic.BadRequestError && /output_config|effort/i.test(e.message) && !noEffort.has(settings.baseUrl)) {
+            noEffort.add(settings.baseUrl);
+            continue;
+          }
+          if (stalled && !got && attempt === 0) {
+            console.error('[agenix] provider went silent, asking again');
+            continue;
+          }
+          if (stalled) throw new Error('stalled');
+          // A real answer from the API (bad key, limit, bad request) is final.
+          if (got || (e instanceof Anthropic.APIError && e.status)) throw e;
+          console.error('[agenix] stream failed, asking without streaming', e instanceof Error ? e.message.slice(0, 200) : e);
+          remember('plain');
+          break;
+        } finally {
+          clearTimeout(timer);
+        }
       }
     }
     if (mode.v === 'plain') {
@@ -192,7 +224,14 @@ export async function POST(req: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const enc = new TextEncoder();
-      const send = (o: unknown) => controller.enqueue(enc.encode(line(o)));
+      let closed = false;
+      const send = (o: unknown) => {
+        if (!closed) controller.enqueue(enc.encode(line(o)));
+      };
+      // Keeps the connection alive while a tool or the model works.
+      const ping = setInterval(() => send({ t: 'ping' }), 10_000);
+      const t0 = Date.now();
+      let steps = 0;
       const messages: Msg[] = [...history];
       let tokensIn = 0;
       let tokensOut = 0;
@@ -201,6 +240,7 @@ export async function POST(req: Request) {
           messages.push({ role: 'user', content: await runCalls(pending, body.approve === true, send) });
         }
         for (let step = 0; step < MAX_STEPS; step++) {
+          steps = step + 1;
           const msg = await ask(messages, send);
           tokensIn += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
           tokensOut += msg.usage.output_tokens ?? 0;
@@ -228,7 +268,7 @@ export async function POST(req: Request) {
       } catch (e) {
         const code =
           e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError ? 'badKey'
-          : e instanceof Anthropic.RateLimitError ? 'busy'
+          : e instanceof Anthropic.RateLimitError || (e instanceof Error && e.message === 'stalled') ? 'busy'
           : e instanceof Anthropic.BadRequestError ? 'badRequest'
           : 'failed';
         console.error('[agenix] model call failed', code, e instanceof Error ? e.message.slice(0, 300) : e);
@@ -236,7 +276,10 @@ export async function POST(req: Request) {
       } finally {
         // A trailing tool call with no result can't be sent back next time;
         // keep it only when it is waiting for the person's approval.
+        clearInterval(ping);
         send({ t: 'done', messages });
+        closed = true;
+        console.log('[agenix] turn', JSON.stringify({ ms: Date.now() - t0, steps, model: settings.model, mode: mode.v, in: tokensIn, out: tokensOut }));
         await addTokens(profile!.id, tokensIn, tokensOut);
         controller.close();
       }
