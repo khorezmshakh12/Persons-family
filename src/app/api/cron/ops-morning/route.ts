@@ -5,7 +5,7 @@ import { SECTION_ROLES } from '@/lib/permissions';
 import { formatUZS } from '@/lib/format-currency';
 import { nextDueDate } from '@/lib/billing';
 import { sendTelegramManyAs } from '@/lib/telegram';
-import { tashkentDayKey } from '@/lib/time';
+import { isSundayKey, tashkentDayKey } from '@/lib/time';
 
 // Operation HQ ertalabki xabari (2026-10-22, guruhlarsiz): har kuni 08:00 da
 // Operation HQ'ni ko'ra oladiganlarga «Bugungi ish» — javob kutayotgan
@@ -23,6 +23,8 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const day = tashkentDayKey();
+  // Yakshanba — dam olish kuni (scheduler ham Du–Sha, bu qo'shimcha himoya).
+  if (isSundayKey(day)) return NextResponse.json({ ok: true, skipped: 'sunday', day });
   const roles = [...SECTION_ROLES.operations] as string[];
   const [[leads], students, [debt], recipients] = await Promise.all([
     sql<{ waiting: number; overnight: number; follow: number; trials: number }[]>`
