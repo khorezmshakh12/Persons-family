@@ -5,7 +5,7 @@ import { runAsApiPrincipal } from '@/lib/api/principal';
 import { runTool, toolsFor } from '@/lib/api/tools';
 import { ToolError } from '@/lib/api/core';
 import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
-import { addTokens, agenixClient, agenixLevel, auditAgenix, heldRoles, isAnthropicDirect, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
+import { addTokens, agenixLevel, auditAgenix, heldRoles, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
 import { tashkentDayKey } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
@@ -94,11 +94,7 @@ export async function POST(req: Request) {
     description: t.description,
     input_schema: t.input as Anthropic.Beta.BetaTool.InputSchema,
   }));
-  const client = agenixClient(settings.key, settings.baseUrl);
-  // Fallback beta and effort exist only on Anthropic's own API.
-  const extras: Pick<Anthropic.Beta.MessageCreateParams, 'output_config' | 'betas' | 'fallbacks'> = isAnthropicDirect(settings.key, settings.baseUrl)
-    ? { output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
-    : {};
+  const client = new Anthropic({ apiKey: settings.key, maxRetries: 2 });
   const sys = system({
     name: `${profile.first_name} ${profile.last_name}`.trim(),
     role: profile.role,
@@ -149,7 +145,9 @@ export async function POST(req: Request) {
             system: sys,
             tools: apiTools,
             messages,
-            ...extras,
+            output_config: { effort: 'low' },
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
           });
           s.on('text', (v) => send({ t: 'text', v }));
           const msg = await s.finalMessage();

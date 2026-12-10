@@ -9,8 +9,6 @@ import { cn } from '@/lib/utils';
 import { CHIP_BAD, CHIP_OK, INPUT } from '@/lib/glass';
 import { clearAgenixKeyAction, saveAgenixSettingsAction, type AgenixAdmin } from '@/lib/actions/agenix';
 
-const CUSTOM = '__custom';
-
 const BTN =
   'inline-flex items-center justify-center gap-1.5 rounded-au-ctl px-3.5 h-9 text-sm font-semibold transition active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none';
 
@@ -20,19 +18,13 @@ export function AgenixSettingsCard({ data }: { data: AgenixAdmin }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [key, setKey] = useState('');
-  const known = (data.models as readonly string[]).includes(data.model);
-  const [pick, setPick] = useState<string>(known ? data.model : CUSTOM);
-  const [custom, setCustom] = useState(known ? '' : data.model);
-  const [baseUrl, setBaseUrl] = useState(data.baseUrl ?? '');
+  const [model, setModel] = useState<string>(data.model);
   const [limit, setLimit] = useState(String(data.dailyLimit));
-  const model = pick === CUSTOM ? custom.trim() : pick;
 
   const save = () =>
     start(async () => {
-      const id = toast.loading(t('testing'));
-      const r = await saveAgenixSettingsAction({ key: key.trim() || undefined, baseUrl, model, dailyLimit: Number(limit) || 0 });
-      toast.dismiss(id);
-      if (r.error) return void toast.error(t(`err.${r.error}`, { detail: r.detail || '?' }));
+      const r = await saveAgenixSettingsAction({ key: key.trim() || undefined, model, dailyLimit: Number(limit) || 0 });
+      if (r.error) return void toast.error(t(`err.${r.error}`));
       setKey('');
       toast.success(t('saved'));
       router.refresh();
@@ -65,11 +57,6 @@ export function AgenixSettingsCard({ data }: { data: AgenixAdmin }) {
         ) : (
           <span className={CHIP_BAD}>{data.sealed ? t('keyUnreadable') : t('keyMissing')}</span>
         )}
-        {data.readable && (
-          <span className="text-xs text-au-muted">
-            {t('provider')} <span className="font-mono">{data.baseUrl ?? t('providerAnthropic')}</span>
-          </span>
-        )}
         {data.sealed && (
           <button type="button" disabled={busy} onClick={clear} className={cn(BTN, 'h-8 px-2.5 text-au-bad hover:bg-au-bad-soft')}>
             <Trash2 className="size-4" aria-hidden />
@@ -78,7 +65,7 @@ export function AgenixSettingsCard({ data }: { data: AgenixAdmin }) {
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-start">
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
         <label className="flex min-w-0 flex-col gap-1.5">
           <span className="text-xs font-semibold text-au-muted">{data.readable ? t('replaceKey') : t('key')}</span>
           <input
@@ -87,51 +74,27 @@ export function AgenixSettingsCard({ data }: { data: AgenixAdmin }) {
             spellCheck={false}
             value={key}
             onChange={(e) => setKey(e.target.value)}
-            placeholder="API key"
+            placeholder="sk-ant-…"
             className={cn(INPUT, 'font-mono')}
           />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-au-muted">{t('model')}</span>
-          <select value={pick} onChange={(e) => setPick(e.target.value)} className={INPUT}>
+          <select value={model} onChange={(e) => setModel(e.target.value)} className={INPUT}>
             {data.models.map((m) => (
               <option key={m} value={m}>
                 {t(`models.${m}`)}
               </option>
             ))}
-            <option value={CUSTOM}>{t('customModel')}</option>
           </select>
-          {pick === CUSTOM && (
-            <input
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              spellCheck={false}
-              placeholder={t('customModelPh')}
-              className={cn(INPUT, 'font-mono')}
-            />
-          )}
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-au-muted">{t('limit')}</span>
           <input type="number" min={0} max={1000} value={limit} onChange={(e) => setLimit(e.target.value)} className={cn(INPUT, 'w-28')} />
         </label>
       </div>
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-semibold text-au-muted">{t('baseUrl')}</span>
-        <input
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          placeholder="https://api.anthropic.com"
-          className={cn(INPUT, 'font-mono')}
-        />
-        <span className="text-xs text-au-muted">{t('baseUrlHint')}</span>
-      </label>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !model} onClick={save} className={cn(BTN, 'bg-au-accent text-white hover:opacity-90')}>
+        <button type="button" disabled={busy} onClick={save} className={cn(BTN, 'bg-au-accent text-white hover:opacity-90')}>
           <KeyRound className="size-4" aria-hidden />
           {t('save')}
         </button>

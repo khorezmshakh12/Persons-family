@@ -5,37 +5,14 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
  * tests can reach them.
  */
 
-/** Models offered in the picker. The first is the default. Any other model
- * id is allowed too (a gateway or reseller may name models its own way). */
+/** Models the CEO can pick. The first is the default. */
 export const AGENIX_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const;
-export type AgenixModel = string;
+export type AgenixModel = (typeof AGENIX_MODELS)[number];
 export const isAgenixModel = (v: unknown): v is AgenixModel =>
-  typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@/-]{1,119}$/.test(v);
+  typeof v === 'string' && (AGENIX_MODELS as readonly string[]).includes(v);
 
-/** Any Claude key: Anthropic's own (`sk-ant-…`) or one from a gateway or
- * reseller. Only rule: one token, no spaces. The real check is a test call. */
-export const isUsableKey = (k: string) => /^[!-~]{16,400}$/.test(k);
-export const isOfficialKey = (k: string) => k.startsWith('sk-ant-');
-
-/**
- * The API address for a gateway or reseller key. Empty = Anthropic itself.
- * https only; a trailing `/` or `/v1` is dropped because the SDK adds
- * `/v1/messages` itself. Returns 'invalid' for anything else.
- */
-export function normalizeBaseUrl(raw: string | null | undefined): string | null | 'invalid' {
-  const v = (raw ?? '').trim();
-  if (!v) return null;
-  let u: URL;
-  try {
-    u = new URL(v);
-  } catch {
-    return 'invalid';
-  }
-  if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return 'invalid';
-  const path = u.pathname.replace(/\/+$/, '').replace(/\/v1$/, '');
-  const out = `${u.origin}${path}`;
-  return out === 'https://api.anthropic.com' ? null : out;
-}
+/** Anthropic keys look like `sk-ant-…`. */
+export const isAnthropicKeyShape = (k: string) => /^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(k);
 
 /**
  * The AI key is stored encrypted. The encryption key comes from
