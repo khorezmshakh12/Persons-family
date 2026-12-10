@@ -93,3 +93,34 @@ test('a provider that cannot stream still answers (asked again without streaming
   assert.ok(route.includes('client.beta.messages.create({ ...base, stream: false })'));
   assert.ok(route.includes('if (got || (e instanceof Anthropic.APIError && e.status)) throw e;'), 'real API errors are not retried');
 });
+
+import { fromOpenAI, toOpenAI } from '../src/lib/agenix/openai-compat';
+
+test('OpenAI-style reseller: history, tools and tool results translate both ways', () => {
+  const req = toOpenAI(
+    [{ text: 'sys A' }, { text: 'sys B' }],
+    [
+      { role: 'user', content: 'vazifalarim?' },
+      { role: 'assistant', content: [{ type: 'text', text: 'qarayman' }, { type: 'tool_use', id: 't1', name: 'list_tasks', input: { mine: true } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '[{"title":"X"}]' }] },
+    ],
+    [{ name: 'list_tasks', description: 'tasks', input_schema: { type: 'object' } }],
+    'claude-sonnet-5-5',
+    1000,
+  );
+  assert.equal(req.messages[0]!.content, 'sys A\n\nsys B');
+  assert.deepEqual(req.messages[2], { role: 'assistant', content: 'qarayman', tool_calls: [{ id: 't1', type: 'function', function: { name: 'list_tasks', arguments: '{"mine":true}' } }] });
+  assert.deepEqual(req.messages[3], { role: 'tool', tool_call_id: 't1', content: '[{"title":"X"}]' });
+  assert.equal(req.tools![0]!.function.name, 'list_tasks');
+
+  const call = fromOpenAI({ choices: [{ message: { content: null, tool_calls: [{ id: 'c9', function: { name: 'list_tasks', arguments: '{"mine":true}' } }] }, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 2 } })!;
+  assert.equal(call.stop_reason, 'tool_use');
+  assert.deepEqual(call.content, [{ type: 'tool_use', id: 'c9', name: 'list_tasks', input: { mine: true } }]);
+  const text = fromOpenAI({ choices: [{ message: { content: 'Salom!' }, finish_reason: 'stop' }] })!;
+  assert.deepEqual(text.content, [{ type: 'text', text: 'Salom!' }]);
+  assert.equal(fromOpenAI({ error: 'x' }), null);
+});
+
+test('Agenix falls back stream → plain → OpenAI format', () => {
+  assert.ok(route.includes("remember('plain')") && route.includes("remember('openai')"));
+});

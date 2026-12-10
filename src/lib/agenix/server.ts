@@ -4,6 +4,7 @@ import { effectiveLevel, type AiLevel } from '@/lib/api/core';
 import { isAgenixModel, openKey, AGENIX_MODELS, type AgenixModel } from '@/lib/agenix/core';
 import { tashkentDayKey } from '@/lib/time';
 import Anthropic from '@anthropic-ai/sdk';
+import { openAIChat, shapeOf } from '@/lib/agenix/openai-compat';
 import type { Profile } from '@/lib/auth/session';
 
 export type AgenixSettings = {
@@ -100,14 +101,22 @@ export type KeyTest = { ok: true } | { ok: false; code: 'keyRejected' | 'noCredi
 /** One tiny real call, so a wrong key, address or model shows up when saving, not in the chat. */
 export async function testAgenixKey(key: string, baseUrl: string | null, model: string): Promise<KeyTest> {
   try {
-    await agenixClient(key, baseUrl, { maxRetries: 0, timeout: 25_000 }).messages.create({
+    const res = (await agenixClient(key, baseUrl, { maxRetries: 0, timeout: 25_000 }).messages.create({
       model,
       max_tokens: 16,
       messages: [{ role: 'user', content: 'ping' }],
-    });
-    return { ok: true };
+    })) as unknown;
+    if (Array.isArray((res as { content?: unknown })?.content)) return { ok: true };
+    // Not an Anthropic reply: an OpenAI-style reseller? (Agenix speaks both.)
+    if (!baseUrl) return { ok: false, code: 'testFailed', detail: 'format' };
+    return await testOpenAI(key, baseUrl, model);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return { ok: true }; // the key works, it is just busy
+    // A reseller that only speaks the OpenAI format may 404 or refuse /v1/messages.
+    if (baseUrl && !(e instanceof Anthropic.AuthenticationError)) {
+      const t = await testOpenAI(key, baseUrl, model).catch(() => null);
+      if (t?.ok) return t;
+    }
     const msg = e instanceof Error ? e.message.slice(0, 200) : String(e);
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { ok: false, code: 'keyRejected' };
     if (/credit|balance|billing|quota|insufficient/i.test(msg)) return { ok: false, code: 'noCredit' };
@@ -115,5 +124,20 @@ export async function testAgenixKey(key: string, baseUrl: string | null, model: 
     if (e instanceof Anthropic.APIConnectionError) return { ok: false, code: 'unreachable' };
     console.error('[agenix] key test failed', msg);
     return { ok: false, code: 'testFailed', detail: e instanceof Anthropic.APIError ? String(e.status ?? '') : '' };
+  }
+}
+
+async function testOpenAI(key: string, baseUrl: string, model: string): Promise<KeyTest> {
+  try {
+    const r = await openAIChat(baseUrl, key, { model, max_tokens: 16, messages: [{ role: 'user', content: 'ping' }] }, 25_000);
+    if (r.msg) return { ok: true };
+    if (r.status === 401 || r.status === 403) return { ok: false, code: 'keyRejected' };
+    const raw = JSON.stringify(r.json ?? '').slice(0, 300);
+    if (/credit|balance|billing|quota|insufficient/i.test(raw)) return { ok: false, code: 'noCredit' };
+    if (r.status === 404 || /model/i.test(raw)) return { ok: false, code: 'modelNotFound' };
+    console.error('[agenix] OpenAI-format key test failed', r.status, shapeOf(r.json));
+    return { ok: false, code: 'testFailed', detail: String(r.status) };
+  } catch {
+    return { ok: false, code: 'unreachable' };
   }
 }

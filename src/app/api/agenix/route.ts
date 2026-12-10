@@ -7,6 +7,7 @@ import { ToolError } from '@/lib/api/core';
 import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
 import { addTokens, agenixClient, agenixLevel, auditAgenix, heldRoles, isAnthropicDirect, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
 import { tashkentDayKey } from '@/lib/time';
+import { openAIChat, shapeOf, toOpenAI } from '@/lib/agenix/openai-compat';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -27,6 +28,9 @@ export const maxDuration = 300;
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 type ToolUse = Anthropic.Beta.BetaToolUseBlock;
+type Mode = 'stream' | 'plain' | 'openai';
+/** What format each provider address answered in (see ask()). */
+const providerMode = new Map<string, Mode>();
 
 function system(p: { name: string; role: string; level: string; today: string }) {
   return [
@@ -132,16 +136,22 @@ export async function POST(req: Request) {
   }
 
   /**
-   * One model turn. Streams by default; some gateways/resellers answer a
-   * streaming request with nothing ("request ended without sending any
-   * chunks"). Then this and every later turn of the request is asked
-   * without streaming and without the Anthropic-only extras, and the text is
-   * sent in one piece.
+   * One model turn, in whatever format the key's provider speaks:
+   *  - 'stream': Anthropic Messages API, streamed (the default);
+   *  - 'plain':  the same without streaming (some resellers send no chunks);
+   *  - 'openai': an OpenAI-style reseller (/v1/chat/completions); the reply
+   *              is turned back into the Anthropic shape, so the loop below
+   *              does not change.
+   * What worked is remembered per provider address.
    */
-  let plain = false;
-  async function ask(messages: Msg[], send: (o: unknown) => void) {
+  const mode = { v: (settings.baseUrl && providerMode.get(settings.baseUrl)) || 'stream' } as { v: Mode };
+  const remember = (m: Mode) => {
+    mode.v = m;
+    if (settings.baseUrl) providerMode.set(settings.baseUrl, m);
+  };
+  async function ask(messages: Msg[], send: (o: unknown) => void): Promise<Anthropic.Beta.BetaMessage> {
     const base = { model: settings.model, max_tokens: 16000, system: sys, tools: apiTools, messages };
-    if (!plain) {
+    if (mode.v === 'stream') {
       let got = false;
       try {
         const s = client.beta.messages.stream({ ...base, ...extras });
@@ -154,12 +164,29 @@ export async function POST(req: Request) {
         // A real answer from the API (bad key, limit, bad request) is final.
         if (got || (e instanceof Anthropic.APIError && e.status)) throw e;
         console.error('[agenix] stream failed, asking without streaming', e instanceof Error ? e.message.slice(0, 200) : e);
-        plain = true;
+        remember('plain');
       }
     }
-    const msg = await client.beta.messages.create({ ...base, stream: false });
-    for (const b of msg.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
-    return msg;
+    if (mode.v === 'plain') {
+      const msg = (await client.beta.messages.create({ ...base, stream: false })) as unknown;
+      if (Array.isArray((msg as { content?: unknown })?.content)) {
+        const m = msg as Anthropic.Beta.BetaMessage;
+        for (const b of m.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
+        return m;
+      }
+      console.error('[agenix] not an Anthropic reply, trying the OpenAI format; shape:', shapeOf(msg));
+      if (!settings.baseUrl) throw new Error('unexpected reply from the AI provider');
+      remember('openai');
+    }
+    const r = await openAIChat(settings.baseUrl!, settings.key!, toOpenAI(sys, messages as never, apiTools as never, settings.model, 16000), 170_000);
+    if (!r.msg) {
+      console.error('[agenix] OpenAI-format call failed', r.status, shapeOf(r.json));
+      if (r.status === 401 || r.status === 403) throw new Anthropic.AuthenticationError(401, r.json as object, 'key rejected', new Headers());
+      if (r.status === 429) throw new Anthropic.RateLimitError(429, r.json as object, 'busy', new Headers());
+      throw new Error(`AI provider answered ${r.status}`);
+    }
+    for (const b of r.msg.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
+    return r.msg as unknown as Anthropic.Beta.BetaMessage;
   }
 
   const stream = new ReadableStream<Uint8Array>({
