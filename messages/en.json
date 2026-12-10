@@ -2375,7 +2375,7 @@
   },
   "snowSettings": {
     "title": "Snow",
-    "description": "In winter (December–February) snow falls over the site. Saved on this device.",
+    "description": "In winter (December–February) snow falls over the site. Leave the mouse for 20 seconds on a computer and the snow settles until it covers the screen; move the mouse and it melts. Saved on this device.",
     "active": "Active",
     "off": {
       "name": "Off",
@@ -2392,6 +2392,10 @@
     "large": {
       "name": "Large",
       "hint": "Big, clearly visible flakes."
+    },
+    "sound": {
+      "name": "Snow sound",
+      "hint": "A soft hush plays while the snow settles."
     }
   },
   "ops": {
