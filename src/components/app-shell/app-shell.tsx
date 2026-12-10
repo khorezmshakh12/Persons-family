@@ -23,6 +23,8 @@ import {
 import { CommandPalette } from '@/components/command-palette/command-palette';
 import { BgVideo } from '@/components/motion/bg-video';
 import { Snow } from '@/components/motion/snow';
+import { Agenix } from '@/components/agenix/agenix';
+import { agenixLevel } from '@/lib/agenix/server';
 import { navItemsForRole } from '@/lib/nav';
 import { PresenceProvider } from '@/components/presence/presence-context';
 import { PageTransition } from './page-transition';
@@ -84,7 +86,7 @@ export async function AppShell({
   // The Roadmap section was removed (owner, 2026-09-26), and with it the
   // sidebar goal card that linked to it.
   const canSeeGoals = false;
-  const [[announcement], initialAvatarUrl, starBalance, goalRows] = await Promise.all([
+  const [[announcement], initialAvatarUrl, starBalance, goalRows, aiLevel] = await Promise.all([
     sql<{ message: string }[]>`
       select message from platform_announcements order by created_at desc limit 1
     `,
@@ -97,6 +99,8 @@ export async function AppShell({
           order by created_at desc limit 1
         `
       : Promise.resolve([]),
+    // Agenix (the corner AI) is hidden for people the CEO switched AI off for.
+    agenixLevel(profile).catch(() => 'off' as const),
   ]);
   const goal: SidebarGoal | null = goalRows[0]
     ? { title: goalRows[0].title, progress: Math.round(Number(goalRows[0].progress_percentage) || 0) }
@@ -178,6 +182,7 @@ export async function AppShell({
               userId={userId}
               version={packageJson.version}
             />
+            {aiLevel !== 'off' && <Agenix />}
           </NavBadgesProvider>
         </PresenceProvider>
       </ProfileProvider>
