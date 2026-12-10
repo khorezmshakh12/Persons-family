@@ -5,7 +5,7 @@ import { formatUZS } from '@/lib/format-currency';
 import { daysBetween, nextDueDate } from '@/lib/billing';
 import { loadStudentsData, type StudentRow } from '@/lib/ops-students';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
-import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { addDaysToKey, isSundayKey, tashkentDayKey } from '@/lib/time';
 
 // O'quvchilar to'lov hisobotlari (owner, 2026-10-22), xodimlar botidan:
 //   ?kind=due      09:00 — Office Manager: to'lovga N kun (remind_days, 3) qolganlar;
@@ -221,6 +221,8 @@ async function handle(req: NextRequest): Promise<Response> {
   if (!kind || !KINDS.includes(kind)) return NextResponse.json({ error: 'kind must be due | overdue | daily | sales' }, { status: 400 });
 
   const today = tashkentDayKey();
+  // Yakshanba — dam olish kuni: hisobotlar yuborilmaydi.
+  if (isSundayKey(today)) return NextResponse.json({ ok: true, kind, skipped: 'sunday', day: today });
   const to = await recipients(TO[kind]);
   if (!to.length) return NextResponse.json({ ok: true, kind, skipped: 'no recipients' });
 
@@ -229,7 +231,13 @@ async function handle(req: NextRequest): Promise<Response> {
   else if (kind === 'sales') text = await salesReport(today);
   else {
     const d = await loadStudentsData();
-    text = kind === 'due' ? dueReport(d.rows, today, d.settings.remindDays || 3) : overdueReport(d.rows, today, d.settings.callAfterDays);
+    if (kind === 'due') {
+      const days = d.settings.remindDays || 3;
+      // Shanba: yakshanba hisoboti yuborilmaydi, uning ro'yxati (days+1) ham shu bugun ketadi.
+      const parts = [dueReport(d.rows, today, days)];
+      if (isSundayKey(addDaysToKey(today, 1))) parts.push(dueReport(d.rows, today, days + 1));
+      text = parts.filter(Boolean).join('\n\n— — —\n\n') || null;
+    } else text = overdueReport(d.rows, today, d.settings.callAfterDays);
   }
   if (!text) return NextResponse.json({ ok: true, kind, skipped: 'nothing to report', recipients: to.length });
 

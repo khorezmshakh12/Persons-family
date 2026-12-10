@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withCronLog } from '@/lib/cron-log';
 import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
-import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { addDaysToKey, isSundayKey, tashkentDayKey } from '@/lib/time';
 import { isTeacherRole, teacherIdsWithLessonOn } from '@/lib/teacher-schedule';
 
 // Kunlik checklist hisoboti. Yangi kun boshlanganda (Toshkent 00:05) KECHAGI
@@ -39,6 +39,8 @@ async function handle(req: NextRequest): Promise<Response> {
 
   // Kecha (Toshkent) — hisobot shu kun uchun.
   const yKey = addDaysToKey(tashkentDayKey(), -1);
+  // Yakshanba — dam olish kuni: checklist talab qilinmaydi, hisobot yuborilmaydi.
+  if (isSundayKey(yKey)) return NextResponse.json({ ok: true, skipped: 'sunday', day: yKey });
 
   const pinnedChatIds = (process.env.TELEGRAM_REPORT_CHAT_IDS ?? '')
     .split(',')

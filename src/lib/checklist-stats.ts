@@ -1,6 +1,6 @@
 import 'server-only';
 import { sql } from '@/lib/db/client';
-import { tashkentDayKey, tashkentWeekKey, addDaysToKey } from '@/lib/time';
+import { tashkentDayKey, tashkentWeekKey, addDaysToKey, isSundayKey } from '@/lib/time';
 import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
 
 export type CadenceStat = { done: number; total: number };
@@ -108,7 +108,8 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
     const list = byRole.get(p.role);
     if (!list?.length) continue;
     const teacher = isTeacherRole(p.role);
-    const required = (day: string) => !teacher || hasLesson(p.id, day);
+    // Yakshanba — dam olish kuni: hech kimdan kunlik checklist talab qilinmaydi.
+    const required = (day: string) => !isSundayKey(day) && (!teacher || hasLesson(p.id, day));
     const daily = list.filter((t) => t.cadence === 'daily');
     const weekly = list.filter((t) => t.cadence === 'weekly');
     const monthly = list.filter((t) => t.cadence === 'monthly');

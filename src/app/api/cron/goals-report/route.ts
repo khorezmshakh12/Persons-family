@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withCronLog } from '@/lib/cron-log';
 import { sql } from '@/lib/db/client';
 import { openAppKeyboard, sendTelegramAs } from '@/lib/telegram';
-import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { addDaysToKey, isSundayKey, tashkentDayKey } from '@/lib/time';
 import { buildDailyReport, doneStreak, weekKeyOf } from '@/lib/goals';
 import { toGoalItem, type GoalRow } from '@/lib/goals-server';
 
@@ -25,6 +25,8 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const today = tashkentDayKey();
+  // Yakshanba — dam olish kuni: hisobot yuborilmaydi.
+  if (isSundayKey(today)) return NextResponse.json({ ok: true, skipped: 'sunday', day: today });
   const monday = weekKeyOf(today);
   const clock = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(11, 16);
 

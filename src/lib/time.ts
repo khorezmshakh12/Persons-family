@@ -31,6 +31,11 @@ export function tashkentDayOfWeek(at: Date = new Date()): number {
   return new Date(`${tashkentDayKey(at)}T00:00:00Z`).getUTCDay();
 }
 
+/** True when a Tashkent 'YYYY-MM-DD' key is a Sunday — the centre's day off. */
+export function isSundayKey(dayKey: string): boolean {
+  return new Date(`${dayKey}T00:00:00Z`).getUTCDay() === 0;
+}
+
 /** Midnight (00:00 Tashkent) of a 'YYYY-MM-DD' key, as a UTC instant. */
 export function tashkentMidnight(dayKey: string): Date {
   return new Date(new Date(`${dayKey}T00:00:00Z`).getTime() - TASHKENT_OFFSET_MS);
