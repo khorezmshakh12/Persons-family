@@ -6,6 +6,12 @@ import type { StaffRole } from "@/lib/nav";
 import type { TeacherLevel } from "@/lib/teacher-level";
 import type { InternshipLevel } from "@/lib/internship-level";
 import { isSessionRevoked } from "@/lib/auth/session-revocation";
+import { currentApiPrincipal, type ApiPrincipal } from "@/lib/api/principal";
+import type { SessionUser } from "@/lib/gcp/session";
+
+function apiUser(p: ApiPrincipal): SessionUser {
+  return { uid: p.uid, id: p.uid, email: null, role: null, issuedAt: p.issuedAt };
+}
 
 export interface Profile {
   id: string;
@@ -67,7 +73,9 @@ export interface Profile {
  * within one request, so the whole tree shares a single lookup.
  */
 export const getAuthState = cache(async function getAuthState() {
-  const user = await getCurrentUser();
+  // An API (AI) request: act as the verified key owner, never more (lib/api/principal.ts).
+  const api = currentApiPrincipal();
+  const user = api ? apiUser(api) : await getCurrentUser();
   if (!user) {
     return { user: null, profile: null as Profile | null, suspended: false, frozenReason: null as string | null };
   }
@@ -82,13 +90,15 @@ export const getAuthState = cache(async function getAuthState() {
   `;
 
   if (profile && !profile.is_active) {
+    if (api) return { user: null, profile: null as Profile | null, suspended: true, frozenReason: profile.frozen_reason };
     await revokeUserSessions(user.uid);
     return { user: null, profile: null as Profile | null, suspended: true, frozenReason: profile.frozen_reason };
   }
 
   // Logged out elsewhere, password reset, role change… — see
   // revokeUserSessions. Treated exactly like having no session at all.
-  if (profile && isSessionRevoked(user.issuedAt, profile.sessions_revoked_at)) {
+  // (An API key is revoked on its own — api_keys.revoked_at — not by this.)
+  if (profile && !api && isSessionRevoked(user.issuedAt, profile.sessions_revoked_at)) {
     return { user: null, profile: null as Profile | null, suspended: false, frozenReason: null as string | null };
   }
 
@@ -101,7 +111,8 @@ export const getAuthState = cache(async function getAuthState() {
   // reads `profile.role`, which is therefore the ACTIVE role; the stored
   // one stays in `primary_role`.
   const held = [profile.role, ...((profile.extra_roles ?? []) as StaffRole[]).filter((r) => r !== profile.role)];
-  const wanted = (await cookies()).get(ACTIVE_ROLE_COOKIE)?.value as StaffRole | undefined;
+  // An API request works in the person's primary position (no header switcher there).
+  const wanted = api ? undefined : ((await cookies()).get(ACTIVE_ROLE_COOKIE)?.value as StaffRole | undefined);
   const active = wanted && held.includes(wanted) ? wanted : profile.role;
   // Section access v2: the active role's overrides, then the person's own win.
   const roleOv = (profile.role_overrides ?? {})[active] ?? {};

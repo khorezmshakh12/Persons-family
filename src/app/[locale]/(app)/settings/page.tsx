@@ -16,9 +16,11 @@ import { Link } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 import { NotificationsPanel, SecurityPanel } from '@/components/settings/settings-hub';
 import { NOTIFY_KINDS, type NotifyKind } from '@/lib/notify-kinds';
+import { AiAccessPanel } from '@/components/settings/ai-access-panel';
+import { getAiAccessAction } from '@/lib/actions/ai-access';
 export const dynamic = 'force-dynamic';
 
-const SECTIONS = ['profile', 'security', 'notifications', 'appearance', 'telegram', 'system'] as const;
+const SECTIONS = ['profile', 'security', 'notifications', 'appearance', 'telegram', 'ai', 'system'] as const;
 type Section = (typeof SECTIONS)[number];
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
@@ -41,6 +43,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const tBg = await getTranslations('bgSettings');
   const tSnow = await getTranslations('snowSettings');
   const tp = await getTranslations('pg.set');
+  const tAi = await getTranslations('aiAccess');
   const { profile } = await getAuthState();
   if (!profile) return null; // layout redirects to /login
   const isCeo = can(profile!.role, 'news.publish');
@@ -97,6 +100,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     content = (
       <Card title={t('telegram.cardTitle')} subtitle={t('telegram.cardSubtitle')}>
         <TelegramConnectSection isConnected={profile!.telegram_id !== null} />
+      </Card>
+    );
+  } else if (sec === 'ai') {
+    const data = await getAiAccessAction();
+    content = (
+      <Card title={tAi('title')} subtitle={tAi('description')}>
+        {'error' in data ? <p className="text-sm text-au-bad">{tAi(`err.${data.error}`)}</p> : <AiAccessPanel data={data} />}
       </Card>
     );
   } else if (sec === 'system' && isCeo) {

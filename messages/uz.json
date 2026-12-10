@@ -4397,6 +4397,7 @@
       "notifications": "Bildirishnomalar",
       "appearance": "Ko‘rinish",
       "telegram": "Telegram",
+      "ai": "AI va API",
       "system": "Tizim (CEO)",
       "securitySub": "Kirish holati va barcha qurilmalardan chiqish. Parolni “Profil” bo‘limida almashtirasiz.",
       "notifSub": "Telegram’da qaysi xabarlar kelishini o‘zingiz tanlaysiz. Saytdagi belgilar o‘zgarmaydi.",
@@ -5588,5 +5589,53 @@
     "tooFew": "Natija kamida {min} ta javobdan keyin ko‘rinadi.",
     "overall": "Umumiy ball",
     "comments": "Izohlar"
+  },
+  "aiAccess": {
+    "title": "AI va API",
+    "description": "Sun'iy intellekt (Claude, ChatGPT va boshqalar) API kalit orqali saytdagi ma'lumotlarni sizning nomingizdan qidiradi va ko‘radi. U faqat sizga ochiq narsani ko‘radi; saytning kodi va sozlamalariga kira olmaydi.",
+    "myLevel": "Sizning ruxsatingiz:",
+    "level": {
+      "off": "O‘chiq",
+      "read": "Faqat o‘qish",
+      "edit": "O‘qish + tahrir"
+    },
+    "levelHint": {
+      "off": "AI orqali kirish yopiq. CEO ochishi mumkin.",
+      "read": "AI ma'lumotlarni qidiradi va ko‘radi, hech narsani o‘zgartirmaydi.",
+      "edit": "AI saytda siz qila oladigan o‘zgarishlarni ham qila oladi (vazifa, izoh, maqsad, checklist). To‘lov va o‘chirish yo‘q."
+    },
+    "keys": "API kalitlar",
+    "noKeys": "Hali kalit yo‘q.",
+    "namePlaceholder": "Kalit nomi, masalan: Claude noutbukda",
+    "defaultName": "AI kalit",
+    "create": "Kalit yaratish",
+    "freshTitle": "Kalitni hozir nusxalab oling — u boshqa ko‘rsatilmaydi. Hech kimga bermang.",
+    "copy": "Nusxalash",
+    "revoke": "O‘chirish",
+    "revoked": "Kalit o‘chirildi",
+    "saved": "Saqlandi",
+    "lastUsed": "oxirgi: {at}",
+    "neverUsed": "hali ishlatilmagan",
+    "connect": "AI'ni ulash",
+    "connectHint": "Kalitni yarating, so‘ng quyidagilardan birini AI dasturingizga qo‘ying. Ulangandan keyin AI'ga oddiy tilda yozasiz: masalan, «qarzdor o‘quvchilarni ko‘rsat» yoki «Alining bu haftadagi vazifalari».",
+    "mcpUrl": "MCP manzili",
+    "safety": "Har bir AI so‘rovi jurnalga yoziladi. Kalit yo‘qolsa, darhol o‘chiring. Daqiqasiga 120 tagacha so‘rov.",
+    "staffTitle": "Xodimlar ruxsati (CEO)",
+    "staffHint": "Boshida hammada «Faqat o‘qish». AI har doim xodimning saytdagi o‘z huquqi doirasida ishlaydi. «O‘chiq» qilinsa, xodimning kalitlari ham o‘chadi.",
+    "keyCount": "{n} ta kalit",
+    "auditTitle": "AI so‘rovlari jurnali",
+    "auditEmpty": "Hali so‘rov bo‘lmagan.",
+    "offNote": "AI orqali kirish siz uchun yopiq.",
+    "err": {
+      "sessionExpired": "Sessiya tugagan, qayta kiring.",
+      "aiOff": "AI orqali kirish siz uchun yopiq.",
+      "invalidInput": "Ma'lumot noto‘g‘ri.",
+      "tooMany": "Ko‘pi bilan 5 ta kalit bo‘ladi.",
+      "saveFailed": "Saqlanmadi, qayta urinib ko‘ring.",
+      "notFound": "Kalit topilmadi.",
+      "forbidden": "Bu faqat CEO uchun.",
+      "loadFailed": "Yuklanmadi, sahifani yangilang."
+    },
+    "keyPlaceholderNote": "Buyruqda «psk_…» o'rniga o'z kalitingizni qo'ying (kalit faqat yaratilgan paytda ko'rinadi)."
   }
 }

@@ -4397,6 +4397,7 @@
       "notifications": "Notifications",
       "appearance": "Appearance",
       "telegram": "Telegram",
+      "ai": "AI & API",
       "system": "System (CEO)",
       "securitySub": "Sign-in status and signing out of all devices. Change your password in the “Profile” section.",
       "notifSub": "Choose which messages reach you in Telegram. Badges on the site don't change.",
@@ -5588,5 +5589,53 @@
     "tooFew": "Results show after at least {min} answers.",
     "overall": "Overall score",
     "comments": "Comments"
+  },
+  "aiAccess": {
+    "title": "AI & API",
+    "description": "An AI (Claude, ChatGPT and others) uses an API key to search and read the site’s data on your behalf. It sees only what you can see, and never the site’s code or settings.",
+    "myLevel": "Your access:",
+    "level": {
+      "off": "Off",
+      "read": "Read only",
+      "edit": "Read + edit"
+    },
+    "levelHint": {
+      "off": "AI access is closed. The CEO can open it.",
+      "read": "The AI searches and reads data; it changes nothing.",
+      "edit": "The AI can also make the changes you can make (tasks, comments, goals, checklist). No payments or deleting."
+    },
+    "keys": "API keys",
+    "noKeys": "No keys yet.",
+    "namePlaceholder": "Key name, e.g. Claude on my laptop",
+    "defaultName": "AI key",
+    "create": "Create key",
+    "freshTitle": "Copy the key now — it will not be shown again. Never share it.",
+    "copy": "Copy",
+    "revoke": "Revoke",
+    "revoked": "Key revoked",
+    "saved": "Saved",
+    "lastUsed": "last: {at}",
+    "neverUsed": "never used",
+    "connect": "Connect your AI",
+    "connectHint": "Create a key, then put one of these into your AI app. Then just ask in plain words, e.g. “show students in debt” or “Ali’s tasks this week”.",
+    "mcpUrl": "MCP address",
+    "safety": "Every AI call is logged. If a key leaks, revoke it at once. Up to 120 calls a minute.",
+    "staffTitle": "Staff access (CEO)",
+    "staffHint": "Everyone starts at “Read only”. The AI always stays within the person’s own site permissions. Setting “Off” also revokes their keys.",
+    "keyCount": "{n} keys",
+    "auditTitle": "AI call log",
+    "auditEmpty": "No calls yet.",
+    "offNote": "AI access is closed for you.",
+    "err": {
+      "sessionExpired": "Session expired, sign in again.",
+      "aiOff": "AI access is closed for you.",
+      "invalidInput": "Invalid input.",
+      "tooMany": "At most 5 keys.",
+      "saveFailed": "Not saved, try again.",
+      "notFound": "Key not found.",
+      "forbidden": "CEO only.",
+      "loadFailed": "Could not load, refresh the page."
+    },
+    "keyPlaceholderNote": "Replace “psk_…” with your own key (it is shown only when created)."
   }
 }
