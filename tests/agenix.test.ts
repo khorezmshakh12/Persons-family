@@ -124,3 +124,10 @@ test('OpenAI-style reseller: history, tools and tool results translate both ways
 test('Agenix falls back stream → plain → OpenAI format', () => {
   assert.ok(route.includes("remember('plain')") && route.includes("remember('openai')"));
 });
+
+test('Agenix never hangs: call timeout, silence watchdog, heartbeat, fast effort', () => {
+  assert.ok(route.includes('timeout: 120_000'), 'no 10-minute SDK default');
+  assert.ok(route.includes('s.abort()') && route.includes('IDLE_MS'), 'silent provider is aborted and asked again');
+  assert.ok(route.includes("send({ t: 'ping' })"), 'heartbeat keeps the connection alive');
+  assert.ok(route.includes("{ output_config: { effort: 'low' } }"), 'resellers get low effort too');
+});
