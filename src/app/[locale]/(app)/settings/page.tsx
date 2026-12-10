@@ -20,6 +20,7 @@ import { AiAccessPanel } from '@/components/settings/ai-access-panel';
 import { getAiAccessAction } from '@/lib/actions/ai-access';
 import { AgenixSettingsCard } from '@/components/agenix/agenix-settings';
 import { getAgenixAdminAction } from '@/lib/actions/agenix';
+import { heldRoles } from '@/lib/agenix/server';
 export const dynamic = 'force-dynamic';
 
 const SECTIONS = ['profile', 'security', 'notifications', 'appearance', 'telegram', 'ai', 'system'] as const;
@@ -105,7 +106,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </Card>
     );
   } else if (sec === 'ai') {
-    const [data, agenix] = await Promise.all([getAiAccessAction(), isCeo ? getAgenixAdminAction() : null]);
+    const [data, agenix] = await Promise.all([getAiAccessAction(), heldRoles(profile).includes('ceo') ? getAgenixAdminAction() : null]);
     content = (
       <>
         {agenix && !('error' in agenix) && <AgenixSettingsCard data={agenix} />}
