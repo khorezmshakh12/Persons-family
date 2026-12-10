@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { cleanHistory, isAnthropicKeyShape, openKey, overLimit, sealKey, toolText, MAX_HISTORY } from '../src/lib/agenix/core';
+
+process.env.AGENIX_SECRET ??= 'test-secret-for-agenix';
+
+test('the AI key is stored encrypted and opens only unchanged', () => {
+  const key = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789';
+  const sealed = sealKey(key);
+  assert.ok(!sealed.includes('abcdefghij'), 'no plain key in the stored value');
+  assert.notEqual(sealKey(key), sealed, 'fresh IV each time');
+  assert.equal(openKey(sealed), key);
+  const parts = sealed.split('.');
+  parts[3] = parts[3]!.slice(0, -2) + (parts[3]!.endsWith('A') ? 'BB' : 'AA');
+  assert.equal(openKey(parts.join('.')), null, 'tampered value does not open');
+  assert.equal(openKey(null), null);
+  assert.equal(openKey('garbage'), null);
+});
+
+test('key shape: only Anthropic keys are accepted', () => {
+  assert.ok(isAnthropicKeyShape('sk-ant-api03-abcdefghijklmnopqrstuvwxyz'));
+  assert.ok(!isAnthropicKeyShape('sk-proj-abcdefghijklmnopqrstuvwxyz'));
+  assert.ok(!isAnthropicKeyShape('sk-ant-short'));
+});
+
+test('daily limit: CEO never limited, others stop at the limit', () => {
+  assert.equal(overLimit(true, 999, 1), false);
+  assert.equal(overLimit(false, 49, 50), false);
+  assert.equal(overLimit(false, 50, 50), true);
+  assert.equal(overLimit(false, 0, 0), true);
+});
+
+test('history from the browser: user first, only user/assistant, bounded', () => {
+  assert.deepEqual(cleanHistory([{ role: 'user', content: 'salom' }]), [{ role: 'user', content: 'salom' }]);
+  assert.equal(cleanHistory([]), null);
+  assert.equal(cleanHistory([{ role: 'assistant', content: 'x' }]), null);
+  assert.equal(cleanHistory([{ role: 'system', content: 'x' }]), null);
+  assert.equal(cleanHistory([{ role: 'user', content: [{ text: 'no type' }] }]), null);
+  assert.equal(cleanHistory(Array.from({ length: MAX_HISTORY + 1 }, () => ({ role: 'user', content: 'a' }))), null);
+  assert.equal(cleanHistory([{ role: 'user', content: 'x'.repeat(500_000) }]), null);
+});
+
+test('tool output is capped', () => {
+  assert.ok(toolText({ a: 'x'.repeat(100_000) }).length < 41_000);
+  assert.equal(toolText(undefined), '{"ok":true}');
+});
+
+const route = readFileSync('src/app/api/agenix/route.ts', 'utf8');
+
+test('Agenix runs tools as the signed-in person, within their AI level', () => {
+  assert.ok(route.includes('await getAuthState()'), 'signed-in person only');
+  assert.ok(route.includes("if (level === 'off')"), 'AI off = no Agenix');
+  assert.ok(route.includes('toolsFor(level)'), 'read level never sees write tools');
+  assert.ok(route.includes('runAsApiPrincipal(principal'), 'tools run as the person');
+  assert.ok(route.includes('uid: profile.id'), 'principal is the signed-in person');
+});
+
+test('changes wait for the person to approve; declined changes never run', () => {
+  assert.ok(route.includes("send({ t: 'confirm'"));
+  assert.ok(route.includes('writeNames.has(call.name) && !allowWrites'));
+  assert.ok(route.includes('runCalls(calls, false, send)'), 'automatic runs never allow writes');
+  assert.ok(route.includes("body.approve === true"));
+});
+
+test('daily limit is taken before the model is called; key never sent to the browser', () => {
+  assert.ok(route.indexOf('takeMessage(') < route.indexOf('client.beta.messages.stream'));
+  const actions = readFileSync('src/lib/actions/agenix.ts', 'utf8');
+  assert.ok(!/key:\s*s\.key/.test(actions), 'status/admin never return the key');
+  assert.ok(actions.includes("heldRoles(profile).includes('ceo')"));
+});

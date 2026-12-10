@@ -18,6 +18,8 @@ import { NotificationsPanel, SecurityPanel } from '@/components/settings/setting
 import { NOTIFY_KINDS, type NotifyKind } from '@/lib/notify-kinds';
 import { AiAccessPanel } from '@/components/settings/ai-access-panel';
 import { getAiAccessAction } from '@/lib/actions/ai-access';
+import { AgenixSettingsCard } from '@/components/agenix/agenix-settings';
+import { getAgenixAdminAction } from '@/lib/actions/agenix';
 export const dynamic = 'force-dynamic';
 
 const SECTIONS = ['profile', 'security', 'notifications', 'appearance', 'telegram', 'ai', 'system'] as const;
@@ -103,11 +105,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </Card>
     );
   } else if (sec === 'ai') {
-    const data = await getAiAccessAction();
+    const [data, agenix] = await Promise.all([getAiAccessAction(), isCeo ? getAgenixAdminAction() : null]);
     content = (
-      <Card title={tAi('title')} subtitle={tAi('description')}>
-        {'error' in data ? <p className="text-sm text-au-bad">{tAi(`err.${data.error}`)}</p> : <AiAccessPanel data={data} />}
-      </Card>
+      <>
+        {agenix && !('error' in agenix) && <AgenixSettingsCard data={agenix} />}
+        <Card title={tAi('title')} subtitle={tAi('description')}>
+          {'error' in data ? <p className="text-sm text-au-bad">{tAi(`err.${data.error}`)}</p> : <AiAccessPanel data={data} />}
+        </Card>
+      </>
     );
   } else if (sec === 'system' && isCeo) {
     const [row] = await sql<{ message: string }[]>`select message from platform_announcements order by created_at desc limit 1`;

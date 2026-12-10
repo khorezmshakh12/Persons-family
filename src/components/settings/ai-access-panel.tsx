@@ -218,6 +218,7 @@ export function AiAccessPanel({ data }: { data: AiAccessData }) {
                   <div key={i} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
                     <span className="text-au-muted tabular-nums">{a.at.slice(5, 16)}</span>
                     <span className="font-semibold text-au-ink">{a.who}</span>
+                    <span className={CHIP_NEUTRAL}>{a.source === 'agenix' ? 'Agenix' : 'API'}</span>
                     <code className="text-au-ink">{a.tool}</code>
                     <span className={a.ok ? CHIP_OK : CHIP_BAD}>{a.ok ? 'OK' : (a.error ?? '—').slice(0, 40)}</span>
                   </div>

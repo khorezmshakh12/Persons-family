@@ -903,3 +903,68 @@ html[data-app='pwa'] .app-header {
 @media (prefers-reduced-motion: reduce) {
   .news-progress { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Agenix — the AI assistant in the bottom-right corner (components/agenix).
+   The brand green comes from the Agenix logo, so it is fixed across themes.
+--------------------------------------------------------------------------- */
+:root {
+  --agenix-green: #8ee000;
+  --agenix-gap: 20px;
+}
+.agenix-fab {
+  right: var(--agenix-gap);
+  bottom: var(--agenix-gap);
+}
+.agenix-panel {
+  right: var(--agenix-gap);
+  bottom: calc(var(--agenix-gap) + 56px + 12px);
+  width: min(408px, calc(100vw - 2 * var(--agenix-gap)));
+  height: min(640px, calc(100dvh - 56px - 3 * var(--agenix-gap) - 12px));
+}
+@media (max-width: 959.98px) {
+  html[data-app] .agenix-fab {
+    bottom: calc(var(--app-tabbar-h) + var(--app-safe-bottom) + 12px);
+  }
+  html[data-app] .agenix-panel {
+    bottom: calc(var(--app-tabbar-h) + var(--app-safe-bottom) + 12px + 56px + 10px);
+    height: min(640px, calc(100dvh - var(--app-tabbar-h) - var(--app-safe-bottom) - 56px - 44px));
+  }
+}
+@media (max-width: 520px) {
+  :root {
+    --agenix-gap: 14px;
+  }
+  .agenix-panel {
+    right: 8px;
+    width: calc(100vw - 16px);
+  }
+}
+.agenix-halo {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--agenix-green) 55%, transparent);
+  animation: agenix-halo 3.2s ease-out 1s 3;
+}
+.agenix-fab:hover .agenix-spin {
+  transform: rotate(60deg);
+}
+.agenix-spin {
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.agenix-think {
+  animation: agenix-think 1.4s ease-in-out infinite;
+}
+@keyframes agenix-halo {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--agenix-green) 50%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--agenix-green) 0%, transparent); }
+}
+@keyframes agenix-think {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--agenix-green) 0%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--agenix-green) 35%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agenix-halo, .agenix-think { animation: none; }
+  .agenix-spin { transition: none; }
+}
+.agenix-hero {
+  box-shadow: 0 12px 32px -12px color-mix(in srgb, var(--agenix-green) 55%, transparent);
+}

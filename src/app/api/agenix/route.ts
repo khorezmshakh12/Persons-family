@@ -1,0 +1,198 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { cookies } from 'next/headers';
+import { getAuthState, ACTIVE_ROLE_COOKIE } from '@/lib/auth/session';
+import { runAsApiPrincipal } from '@/lib/api/principal';
+import { runTool, toolsFor } from '@/lib/api/tools';
+import { ToolError } from '@/lib/api/core';
+import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
+import { addTokens, agenixLevel, auditAgenix, heldRoles, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
+import { tashkentDayKey } from '@/lib/time';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+/**
+ * Agenix — the corner AI assistant. The browser keeps the conversation and
+ * sends it each turn; this route runs the model and the site tools as the
+ * signed-in person (same permissions, same AI level as their API keys) and
+ * streams back newline-delimited JSON events:
+ *   {t:'text', v}            a piece of the answer
+ *   {t:'tool', name}         a tool is being used (shown as a status line)
+ *   {t:'confirm', calls}     the model wants to CHANGE something — the
+ *                            person must approve; the browser sends the
+ *                            conversation back with `approve: true|false`
+ *   {t:'done', messages}     the full conversation to keep for next time
+ *   {t:'error', code}
+ */
+
+type Msg = Anthropic.Beta.BetaMessageParam;
+type ToolUse = Anthropic.Beta.BetaToolUseBlock;
+
+function system(p: { name: string; role: string; level: string; today: string }) {
+  return [
+    {
+      type: 'text' as const,
+      text: `You are Agenix, the AI assistant inside the Persons staff site (Persons LC, an English learning centre in Andijan, Uzbekistan).
+You help staff find information on the site and, when allowed, make changes they could make themselves.
+
+How you work:
+- Get facts only from the tools. Never invent names, numbers, dates or statuses. If a tool says "forbidden", tell the person that this part of the site is not open to their role — do not try to get around it.
+- You only reach site data through these tools. You cannot change code, settings, roles, salaries or payments, and you cannot delete anything. If asked, say so plainly and point to the page where a person can do it.
+- Before a change (creating a task, changing a status, commenting, ticking a checklist…), say in one sentence what you are about to do, then call the tool. The site asks the person to confirm; if they decline, accept it.
+- Reply in the language the person writes in (usually Uzbek, Latin script); keep it short and practical. Use short lists for several items. Money in so'm with spaces between thousands.
+- Dates and times are Asia/Tashkent.`,
+      cache_control: { type: 'ephemeral' as const },
+    },
+    {
+      type: 'text' as const,
+      text: `The person you are talking to: ${p.name}, position "${p.role}". AI level: ${p.level === 'edit' ? 'may read and make changes' : 'read-only (no changes)'}. Today is ${p.today}.`,
+    },
+  ];
+}
+
+const line = (o: unknown) => `${JSON.stringify(o)}\n`;
+
+export async function POST(req: Request) {
+  const { profile } = await getAuthState();
+  if (!profile) return Response.json({ error: 'sessionExpired' }, { status: 401 });
+
+  let body: { messages?: unknown; approve?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: 'invalidInput' }, { status: 400 });
+  }
+  const history = cleanHistory(body.messages) as Msg[] | null;
+  if (!history) return Response.json({ error: 'invalidInput' }, { status: 400 });
+
+  const [settings, level] = await Promise.all([loadAgenixSettings(), agenixLevel(profile)]);
+  if (level === 'off') return Response.json({ error: 'aiOff' }, { status: 403 });
+  if (!settings.key) return Response.json({ error: 'notConfigured' }, { status: 409 });
+
+  const last = history[history.length - 1]!;
+  const approving = typeof body.approve === 'boolean';
+  const pending = approving && last.role === 'assistant' && Array.isArray(last.content)
+    ? (last.content as Anthropic.Beta.BetaContentBlockParam[]).filter((b): b is ToolUse => b.type === 'tool_use')
+    : [];
+  if (approving && pending.length === 0) return Response.json({ error: 'invalidInput' }, { status: 400 });
+  if (!approving) {
+    if (last.role !== 'user' || typeof last.content !== 'string' || last.content.length > MAX_USER_TEXT) {
+      return Response.json({ error: 'invalidInput' }, { status: 400 });
+    }
+    const isCeo = heldRoles(profile).includes('ceo');
+    const limit = isCeo ? null : settings.dailyLimit;
+    if (limit !== null && overLimit(false, 0, limit)) return Response.json({ error: 'limit' }, { status: 429 });
+    if (!(await takeMessage(profile.id, limit))) return Response.json({ error: 'limit' }, { status: 429 });
+  }
+
+  const activeRole = (await cookies()).get(ACTIVE_ROLE_COOKIE)?.value;
+  const principal = { uid: profile.id, keyId: 'agenix', level, issuedAt: Math.floor(Date.now() / 1000), activeRole } as const;
+  const tools = toolsFor(level);
+  const writeNames = new Set(tools.filter((t) => t.write).map((t) => t.name));
+  const apiTools: Anthropic.Beta.BetaToolUnion[] = tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.input as Anthropic.Beta.BetaTool.InputSchema,
+  }));
+  const client = new Anthropic({ apiKey: settings.key, maxRetries: 2 });
+  const sys = system({
+    name: `${profile.first_name} ${profile.last_name}`.trim(),
+    role: profile.role,
+    level,
+    today: tashkentDayKey(),
+  });
+
+  async function runCalls(calls: ToolUse[], allowWrites: boolean, send: (o: unknown) => void) {
+    const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+    for (const call of calls) {
+      const args = (call.input ?? {}) as Record<string, unknown>;
+      if (writeNames.has(call.name) && !allowWrites) {
+        results.push({ type: 'tool_result', tool_use_id: call.id, content: 'The person declined this change. Do not retry it.', is_error: true });
+        await auditAgenix(profile!.id, call.name, args, false, 'declined');
+        continue;
+      }
+      send({ t: 'tool', name: call.name });
+      try {
+        const data = await runAsApiPrincipal(principal, () => runTool(level as 'read' | 'edit', call.name, args));
+        results.push({ type: 'tool_result', tool_use_id: call.id, content: toolText(data) });
+        await auditAgenix(profile!.id, call.name, args, true);
+      } catch (e) {
+        const known = e instanceof ToolError;
+        if (!known) console.error('[agenix] tool failed', call.name, e instanceof Error ? e.message : e);
+        const msg = known ? e.message : 'internal error';
+        results.push({ type: 'tool_result', tool_use_id: call.id, content: msg, is_error: true });
+        await auditAgenix(profile!.id, call.name, args, false, known ? msg : e instanceof Error ? e.message.slice(0, 300) : 'error');
+      }
+    }
+    return results;
+  }
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const enc = new TextEncoder();
+      const send = (o: unknown) => controller.enqueue(enc.encode(line(o)));
+      const messages: Msg[] = [...history];
+      let tokensIn = 0;
+      let tokensOut = 0;
+      try {
+        if (approving) {
+          messages.push({ role: 'user', content: await runCalls(pending, body.approve === true, send) });
+        }
+        for (let step = 0; step < MAX_STEPS; step++) {
+          const s = client.beta.messages.stream({
+            model: settings.model,
+            max_tokens: 16000,
+            system: sys,
+            tools: apiTools,
+            messages,
+            output_config: { effort: 'low' },
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
+          });
+          s.on('text', (v) => send({ t: 'text', v }));
+          const msg = await s.finalMessage();
+          tokensIn += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
+          tokensOut += msg.usage.output_tokens ?? 0;
+          messages.push({ role: 'assistant', content: msg.content as Anthropic.Beta.BetaContentBlockParam[] });
+
+          if (msg.stop_reason === 'refusal') {
+            send({ t: 'error', code: 'refusal' });
+            break;
+          }
+          const calls = msg.content.filter((b): b is ToolUse => b.type === 'tool_use');
+          if (msg.stop_reason === 'max_tokens' && calls.length) {
+            // A cut-off tool call must not run. Drop the turn and stop.
+            messages.pop();
+            send({ t: 'error', code: 'tooLong' });
+            break;
+          }
+          if (msg.stop_reason !== 'tool_use' || calls.length === 0) break;
+          if (calls.some((c) => writeNames.has(c.name))) {
+            send({ t: 'confirm', calls: calls.filter((c) => writeNames.has(c.name)).map((c) => ({ id: c.id, name: c.name, input: c.input })) });
+            break;
+          }
+          messages.push({ role: 'user', content: await runCalls(calls, false, send) });
+          if (step === MAX_STEPS - 1) send({ t: 'error', code: 'tooManySteps' });
+        }
+      } catch (e) {
+        const code =
+          e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError ? 'badKey'
+          : e instanceof Anthropic.RateLimitError ? 'busy'
+          : e instanceof Anthropic.BadRequestError ? 'badRequest'
+          : 'failed';
+        console.error('[agenix] model call failed', code, e instanceof Error ? e.message.slice(0, 300) : e);
+        send({ t: 'error', code });
+      } finally {
+        // A trailing tool call with no result can't be sent back next time;
+        // keep it only when it is waiting for the person's approval.
+        send({ t: 'done', messages });
+        await addTokens(profile!.id, tokensIn, tokensOut);
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
+  });
+}

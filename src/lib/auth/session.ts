@@ -112,7 +112,7 @@ export const getAuthState = cache(async function getAuthState() {
   // one stays in `primary_role`.
   const held = [profile.role, ...((profile.extra_roles ?? []) as StaffRole[]).filter((r) => r !== profile.role)];
   // An API request works in the person's primary position (no header switcher there).
-  const wanted = api ? undefined : ((await cookies()).get(ACTIVE_ROLE_COOKIE)?.value as StaffRole | undefined);
+  const wanted = (api ? api.activeRole : (await cookies()).get(ACTIVE_ROLE_COOKIE)?.value) as StaffRole | undefined;
   const active = wanted && held.includes(wanted) ? wanted : profile.role;
   // Section access v2: the active role's overrides, then the person's own win.
   const roleOv = (profile.role_overrides ?? {})[active] ?? {};

@@ -10,7 +10,7 @@ import { AI_LEVELS, effectiveLevel, newKey, type AiLevel } from '@/lib/api/core'
 
 export type ApiKeyRow = { id: string; name: string; prefix: string; created_at: string; last_used_at: string | null };
 export type AiStaffRow = { id: string; name: string; role: string; level: AiLevel; keys: number; lastUsed: string | null };
-export type AiAuditRow = { at: string; who: string; tool: string; ok: boolean; error: string | null };
+export type AiAuditRow = { at: string; who: string; tool: string; ok: boolean; error: string | null; source: string };
 export type AiAccessData = {
   level: AiLevel;
   keys: ApiKeyRow[];
@@ -43,8 +43,8 @@ export async function getAiAccessAction(): Promise<AiAccessData | { error: strin
           (select max(k.last_used_at)::text from api_keys k where k.user_id = p.id) as last_used
         from profiles p left join ai_access a on a.user_id = p.id
         where p.is_active order by p.first_name, p.last_name`,
-      sql<{ at: string; first_name: string | null; last_name: string | null; tool: string; ok: boolean; error: string | null }[]>`
-        select x.at::text, p.first_name, p.last_name, x.tool, x.ok, x.error
+      sql<{ at: string; first_name: string | null; last_name: string | null; tool: string; ok: boolean; error: string | null; source: string }[]>`
+        select x.at::text, p.first_name, p.last_name, x.tool, x.ok, x.error, x.source
         from (select * from api_audit order by at desc limit 60) x
         left join profiles p on p.id = x.user_id order by x.at desc`,
     ]);
@@ -60,7 +60,7 @@ export async function getAiAccessAction(): Promise<AiAccessData | { error: strin
         keys: s.keys,
         lastUsed: s.last_used,
       })),
-      audit: audit.map((a) => ({ at: a.at, who: `${a.first_name ?? ''} ${a.last_name ?? ''}`.trim() || '—', tool: a.tool, ok: a.ok, error: a.error })),
+      audit: audit.map((a) => ({ at: a.at, who: `${a.first_name ?? ''} ${a.last_name ?? ''}`.trim() || '—', tool: a.tool, ok: a.ok, error: a.error, source: a.source })),
     };
   } catch (e) {
     console.error('[ai-access] load failed', e instanceof Error ? e.message : e);

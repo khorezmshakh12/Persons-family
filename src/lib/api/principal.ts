@@ -14,6 +14,9 @@ export type ApiPrincipal = {
   level: 'read' | 'edit';
   /** When the request began (seconds), stands in for the cookie's `iat`. */
   issuedAt: number;
+  /** In-site assistant (Agenix) only: the role the person has switched to in
+   * the browser; it must be one they hold, else their main role applies. */
+  activeRole?: string;
 };
 
 const store = new AsyncLocalStorage<ApiPrincipal>();
