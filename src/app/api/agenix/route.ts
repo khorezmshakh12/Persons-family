@@ -5,8 +5,9 @@ import { runAsApiPrincipal } from '@/lib/api/principal';
 import { runTool, toolsFor } from '@/lib/api/tools';
 import { ToolError } from '@/lib/api/core';
 import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
-import { addTokens, agenixLevel, auditAgenix, heldRoles, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
+import { addTokens, agenixClient, agenixLevel, auditAgenix, heldRoles, isAnthropicDirect, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
 import { tashkentDayKey } from '@/lib/time';
+import { openAIChat, shapeOf, toOpenAI } from '@/lib/agenix/openai-compat';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -27,6 +28,9 @@ export const maxDuration = 300;
 
 type Msg = Anthropic.Beta.BetaMessageParam;
 type ToolUse = Anthropic.Beta.BetaToolUseBlock;
+type Mode = 'stream' | 'plain' | 'openai';
+/** What format each provider address answered in (see ask()). */
+const providerMode = new Map<string, Mode>();
 
 function system(p: { name: string; role: string; level: string; today: string }) {
   return [
@@ -94,7 +98,11 @@ export async function POST(req: Request) {
     description: t.description,
     input_schema: t.input as Anthropic.Beta.BetaTool.InputSchema,
   }));
-  const client = new Anthropic({ apiKey: settings.key, maxRetries: 2 });
+  const client = agenixClient(settings.key, settings.baseUrl);
+  // Fallback beta and effort exist only on Anthropic's own API.
+  const extras: Pick<Anthropic.Beta.MessageCreateParams, 'output_config' | 'betas' | 'fallbacks'> = isAnthropicDirect(settings.key, settings.baseUrl)
+    ? { output_config: { effort: 'low' }, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
+    : {};
   const sys = system({
     name: `${profile.first_name} ${profile.last_name}`.trim(),
     role: profile.role,
@@ -127,6 +135,60 @@ export async function POST(req: Request) {
     return results;
   }
 
+  /**
+   * One model turn, in whatever format the key's provider speaks:
+   *  - 'stream': Anthropic Messages API, streamed (the default);
+   *  - 'plain':  the same without streaming (some resellers send no chunks);
+   *  - 'openai': an OpenAI-style reseller (/v1/chat/completions); the reply
+   *              is turned back into the Anthropic shape, so the loop below
+   *              does not change.
+   * What worked is remembered per provider address.
+   */
+  const mode = { v: (settings.baseUrl && providerMode.get(settings.baseUrl)) || 'stream' } as { v: Mode };
+  const remember = (m: Mode) => {
+    mode.v = m;
+    if (settings.baseUrl) providerMode.set(settings.baseUrl, m);
+  };
+  async function ask(messages: Msg[], send: (o: unknown) => void): Promise<Anthropic.Beta.BetaMessage> {
+    const base = { model: settings.model, max_tokens: 16000, system: sys, tools: apiTools, messages };
+    if (mode.v === 'stream') {
+      let got = false;
+      try {
+        const s = client.beta.messages.stream({ ...base, ...extras });
+        s.on('text', (v) => {
+          got = true;
+          send({ t: 'text', v });
+        });
+        return await s.finalMessage();
+      } catch (e) {
+        // A real answer from the API (bad key, limit, bad request) is final.
+        if (got || (e instanceof Anthropic.APIError && e.status)) throw e;
+        console.error('[agenix] stream failed, asking without streaming', e instanceof Error ? e.message.slice(0, 200) : e);
+        remember('plain');
+      }
+    }
+    if (mode.v === 'plain') {
+      const msg = (await client.beta.messages.create({ ...base, stream: false })) as unknown;
+      if (Array.isArray((msg as { content?: unknown })?.content)) {
+        const m = msg as Anthropic.Beta.BetaMessage;
+        for (const b of m.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
+        return m;
+      }
+      console.error('[agenix] not an Anthropic reply, trying the OpenAI format; shape:', shapeOf(msg));
+      if (!settings.baseUrl) throw new Error('unexpected reply from the AI provider');
+      remember('openai');
+    }
+    const r = await openAIChat(settings.baseUrl!, settings.key!, toOpenAI(sys, messages as never, apiTools as never, settings.model, 16000), 170_000);
+    if (!r.msg) {
+      console.error('[agenix] OpenAI-format call failed', r.status, shapeOf(r.json));
+      if (r.status === 401 || r.status === 403) throw new Anthropic.AuthenticationError(401, r.json as object, 'key rejected', new Headers());
+      if (r.status === 429) throw new Anthropic.RateLimitError(429, r.json as object, 'busy', new Headers());
+      throw new Error(`AI provider answered ${r.status}`);
+    }
+    for (const b of r.msg.content) if (b.type === 'text' && b.text) send({ t: 'text', v: b.text });
+    return r.msg as unknown as Anthropic.Beta.BetaMessage;
+  }
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const enc = new TextEncoder();
@@ -139,18 +201,7 @@ export async function POST(req: Request) {
           messages.push({ role: 'user', content: await runCalls(pending, body.approve === true, send) });
         }
         for (let step = 0; step < MAX_STEPS; step++) {
-          const s = client.beta.messages.stream({
-            model: settings.model,
-            max_tokens: 16000,
-            system: sys,
-            tools: apiTools,
-            messages,
-            output_config: { effort: 'low' },
-            betas: ['server-side-fallback-2026-07-01'],
-            fallbacks: 'default',
-          });
-          s.on('text', (v) => send({ t: 'text', v }));
-          const msg = await s.finalMessage();
+          const msg = await ask(messages, send);
           tokensIn += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
           tokensOut += msg.usage.output_tokens ?? 0;
           messages.push({ role: 'assistant', content: msg.content as Anthropic.Beta.BetaContentBlockParam[] });

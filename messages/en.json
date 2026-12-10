@@ -5740,7 +5740,7 @@
       "keyMissing": "not set",
       "keyUnreadable": "can't be read — enter it again",
       "clear": "Remove key",
-      "key": "Anthropic (Claude) API key",
+      "key": "Claude API key (any: Anthropic or another provider)",
       "replaceKey": "New key (leave empty to keep the current one)",
       "model": "Model",
       "limit": "Daily limit (per person)",
@@ -5763,10 +5763,23 @@
         "sessionExpired": "Session expired, sign in again.",
         "forbidden": "CEO only.",
         "invalidInput": "Invalid input.",
-        "badKey": "The key must start with “sk-ant-”.",
+        "badKey": "The key looks wrong (no spaces, at least 16 characters).",
         "saveFailed": "Not saved, please try again.",
-        "loadFailed": "Failed to load."
-      }
+        "loadFailed": "Failed to load.",
+        "badUrl": "The API address must start with https://.",
+        "keyRejected": "The provider rejected the key. Check the key or the API address.",
+        "noCredit": "The key works, but the account has no balance or limit left.",
+        "modelNotFound": "This model is not available with this key. Pick another model.",
+        "unreachable": "Could not reach the API address. Check it.",
+        "testFailed": "The key failed the test (error {detail}). Nothing was saved."
+      },
+      "baseUrl": "API address (optional)",
+      "baseUrlHint": "If the key is not from Anthropic (another provider or a reseller), enter its API address. Leave empty for an Anthropic key.",
+      "customModel": "Other model…",
+      "customModelPh": "model name, e.g. claude-sonnet-5-5",
+      "testing": "Testing the key…",
+      "provider": "Provider:",
+      "providerAnthropic": "Anthropic"
     }
   }
 }
