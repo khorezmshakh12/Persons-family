@@ -88,3 +88,8 @@ test('daily limit is taken before the model is called; key never sent to the bro
   assert.ok(!/key:\s*s\.key/.test(actions), 'status/admin never return the key');
   assert.ok(actions.includes("heldRoles(profile).includes('ceo')"));
 });
+
+test('a provider that cannot stream still answers (asked again without streaming)', () => {
+  assert.ok(route.includes('client.beta.messages.create({ ...base, stream: false })'));
+  assert.ok(route.includes('if (got || (e instanceof Anthropic.APIError && e.status)) throw e;'), 'real API errors are not retried');
+});
