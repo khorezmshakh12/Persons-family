@@ -1,12 +1,12 @@
 import 'server-only';
 import { sql } from '@/lib/db/client';
 import type { Profile } from '@/lib/auth/session';
-import { tashkentDayKey, tashkentMonthKey } from '@/lib/time';
-import { ToolError } from '@/lib/api/core';
+import { tashkentDayKey, tashkentMonthKey, tashkentWeekKey } from '@/lib/time';
+import { ToolError, toDeadline } from '@/lib/api/core';
 import { awardStarsAction, getStarLedgerAction } from '@/lib/actions/stars';
-import { issueWarningAction } from '@/lib/actions/warnings';
-import { approveTaskAction, rejectTaskAction, getVisibleTasksAction } from '@/lib/actions/tasks';
-import { reviewKpiPlanAction } from '@/lib/actions/kpi-plan';
+import { issueWarningAction, assignPunishmentAction } from '@/lib/actions/warnings';
+import { approveTaskAction, rejectTaskAction, getVisibleTasksAction, assignTaskAction, stopTaskRecurrenceAction } from '@/lib/actions/tasks';
+import { reviewKpiPlanAction, gradeKpiPlanAction } from '@/lib/actions/kpi-plan';
 import { decideLeaveAction } from '@/lib/actions/hr-leave';
 import { saveNewsAction, saveEventAction } from '@/lib/actions/team-life';
 import { addChecklistFeedbackAction } from '@/lib/actions/checklist-feedback';
@@ -22,8 +22,6 @@ import { loadProfileCard, loadWork } from '@/lib/profile-insights';
 import { getStarBalances } from '@/lib/stars';
 import { addFinanceEntryAction, updateFinanceEntryAction, deleteFinanceEntryAction } from '@/lib/actions/finance';
 import { decideAdvanceAction, decideReimbursementAction, payAllRemainingAction, savePayRunNoteAction } from '@/lib/actions/pay-run';
-import { gradeKpiPlanAction } from '@/lib/actions/kpi-plan';
-import { assignPunishmentAction } from '@/lib/actions/warnings';
 import { setBpointAction } from '@/lib/actions/bpoint';
 import { loadAdvances, loadPayLines, loadPayRun, loadPayRunLog, loadReimbursements, loadPayByMonth } from '@/lib/pay-run-data';
 import { totals } from '@/lib/pay-run';
@@ -42,6 +40,17 @@ import { addStudentNoteAction, getStudentNotesAction } from '@/lib/actions/stude
 import { createLeadAction, moveLeadAction, convertLeadAction, sendLeadMessageAction, archiveLeadAction } from '@/lib/actions/sales';
 import { loadSalesData } from '@/lib/ops-sales';
 import { randomUUID } from 'node:crypto';
+import { moveIssueAction, setIssueMetaAction, issueToTaskAction } from '@/lib/actions/issues';
+import { saveEvaluationAction } from '@/lib/actions/self-development';
+import { decideMarketOrderAction, getMarketAdminAction, getMarketInsightsAction, setMarketOrderFulfilledAction } from '@/lib/actions/market';
+import { checkInKrAction, closeObjectiveAction } from '@/lib/actions/strategy-okr';
+import { reviewLessonAction } from '@/lib/actions/lesson-review';
+import { publishAnnouncementAction, clearAnnouncementAction } from '@/lib/actions/announcements';
+import { loadPortfolio } from '@/lib/strategy-portfolio';
+import { loadOkr } from '@/lib/strategy-okr-data';
+import { loadHealth, loadDataQuality } from '@/lib/platform-health';
+
+
 
 /**
  * CEO-only Agenix tools (owner, 2026-12-11): whatever the CEO can do on the
@@ -392,9 +401,18 @@ export const CEO_TOOLS: CeoTool[] = [
     input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM, default this month' }, staffId: { type: 'string', description: 'Optional: only this person' } } },
     run: async (a) => {
       const per = period(a.month);
-      const lines = await loadPayLines(per, a.staffId ? staffId(a.staffId) : undefined);
-      const run = await loadPayRun(per);
-      return { period: per, totals: totals(lines), run: { status: run.status, note: run.note, carried: run.carried }, lines };
+      const one = a.staffId ? staffId(a.staffId) : undefined;
+      const [lines, run] = await Promise.all([loadPayLines(per, one), loadPayRun(per)]);
+      // Totals are computed here, never by the model. The company view is
+      // compact (no per-entry detail) so it is never cut; ask per person for
+      // the entries behind a line.
+      const shown = one
+        ? lines
+        : lines.map((l) => ({
+            staffId: l.staffId, name: l.name, role: l.role, base: l.base, kpi: l.kpi, bonuses: l.bonuses, deductions: l.deductions,
+            carry: l.carry, payable: l.payable, paid: l.paid, advances: l.advances, remaining: l.remaining, flags: l.flags,
+          }));
+      return { period: per, totals: totals(lines), people: lines.length, run: { status: run.status, note: run.note, carried: run.carried }, lines: shown };
     },
   },
   {
@@ -453,8 +471,12 @@ export const CEO_TOOLS: CeoTool[] = [
     name: 'finance_monitor',
     description: 'Finance Monitor for a month: every employee with their money operations and all transactions, compared with the previous month.',
     write: false,
-    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' } } },
-    run: async (a) => loadMonitor(period(a.month).slice(0, 7)),
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' }, staffId: { type: 'string', description: 'Optional: only the transactions of this person' } } },
+    run: async (a) => {
+      const m = await loadMonitor(period(a.month).slice(0, 7));
+      const one = a.staffId ? staffId(a.staffId) : '';
+      return one ? { ...m, employees: m.employees.filter((e) => e.id === one), transactions: m.transactions.filter((t) => t.staffId === one) } : m;
+    },
   },
   {
     name: 'finance_overview',
@@ -882,6 +904,175 @@ export const CEO_TOOLS: CeoTool[] = [
     write: true,
     input: { type: 'object', properties: { leadId: { type: 'string' } }, required: ['leadId'] },
     run: async (a) => ok(await archiveLeadAction(str(a.leadId, 60))),
+  },
+  // ───────────── the rest of the site (phase 4) — read ─────────────
+  {
+    name: 'self_dev_reports',
+    description: 'Self-development reports for a month: what each person did, and the CEO\'s score / rating if already evaluated (ids for evaluate_self_dev).',
+    write: false,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM, default this month' }, unrated: { type: 'boolean', description: 'Only the ones not yet scored' } } },
+    run: async (a) =>
+      sql`
+        select sd.id, sd.user_id, trim(p.first_name || ' ' || p.last_name) as staff, sd.month::text as month, sd.achievements, sd.value_added,
+               sd.kind, sd.hours, sd.evidence_url, sd.ceo_score, sd.ceo_rating
+        from self_development sd join profiles p on p.id = sd.user_id
+        where sd.month = ${period(a.month)}::date and (${a.unrated !== true} or sd.ceo_score is null)
+        order by p.first_name`,
+  },
+  {
+    name: 'market_admin',
+    description: 'Market (do\'kon) admin view: items with stock and prices in stars, and orders waiting for a decision; plus insights.',
+    write: false,
+    input: { type: 'object', properties: {} },
+    run: async () => {
+      const [admin, insights] = await Promise.all([getMarketAdminAction(), getMarketInsightsAction()]);
+      return { admin, insights };
+    },
+  },
+  {
+    name: 'strategy_overview',
+    description: 'Strategy portfolio: every strategy space with delivery, OKR health and what is next; with okrSpaceId also that space\'s objectives and key results (live values).',
+    write: false,
+    input: { type: 'object', properties: { okrSpaceId: { type: 'string' } } },
+    run: async (a) => {
+      const today = tashkentDayKey();
+      const portfolio = await loadPortfolio(true, today, tashkentWeekKey());
+      const id = uuidOr(a.okrSpaceId);
+      return { portfolio, okr: id ? await loadOkr(id, true) : undefined };
+    },
+  },
+  {
+    name: 'platform_health',
+    description: 'Site health: scheduled jobs, errors, Telegram failures and data-quality problems.',
+    write: false,
+    input: { type: 'object', properties: {} },
+    run: async () => {
+      const [health, quality] = await Promise.all([loadHealth(), loadDataQuality()]);
+      return { health, quality };
+    },
+  },
+
+  // ───────────── the rest of the site — write ─────────────
+  {
+    name: 'assign_task_full',
+    description: 'Give a task with everything the CEO can set: star reward on time, star penalty if late, proof file required, weekly / monthly repeat.',
+    write: true,
+    input: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' }, description: { type: 'string' }, assigneeId: { type: 'string' },
+        deadline: { type: 'string', description: 'YYYY-MM-DD (18:00) or YYYY-MM-DDTHH:mm, Tashkent' },
+        starReward: { type: 'number' }, starPenalty: { type: 'number' }, requiresProof: { type: 'boolean' }, repeat: { type: 'string', enum: ['', 'weekly', 'monthly'] },
+      },
+      required: ['title', 'assigneeId', 'deadline'],
+    },
+    run: async (a) =>
+      ok(await assignTaskAction({} as Parameters<typeof assignTaskAction>[0], form({
+        title: str(a.title, 200), description: str(a.description), assignedTo: staffId(a.assigneeId), deadline: toDeadline(str(a.deadline, 40)),
+        starReward: a.starReward ? String(num(a.starReward, 0, 0, 100000)) : undefined, starPenalty: a.starPenalty ? String(num(a.starPenalty, 0, 0, 100000)) : undefined,
+        requiresProof: a.requiresProof === true ? 'true' : undefined, repeat: ['weekly', 'monthly'].includes(str(a.repeat)) ? str(a.repeat) : undefined,
+      }))),
+  },
+  {
+    name: 'stop_task_repeat',
+    description: 'Stop a repeating task from being created again.',
+    write: true,
+    input: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'] },
+    run: async (a) => ok(await stopTaskRecurrenceAction(str(a.taskId, 60))),
+  },
+  {
+    name: 'move_issue',
+    description: 'Move an issue (murojaat) to a stage: new, accepted, in_progress, resolved, closed — with an optional note to the reporter.',
+    write: true,
+    input: { type: 'object', properties: { issueId: { type: 'string' }, stage: { type: 'string', enum: ['new', 'accepted', 'in_progress', 'resolved', 'closed'] }, note: { type: 'string' } }, required: ['issueId', 'stage'] },
+    run: async (a) => ok(await moveIssueAction({ id: str(a.issueId, 60), to: str(a.stage) as 'accepted', note: str(a.note, 1000) || undefined })),
+  },
+  {
+    name: 'set_issue_details',
+    description: 'Set an issue\'s priority (urgent / high / normal), kind (problem / request / idea), responsible person, or root cause.',
+    write: true,
+    input: {
+      type: 'object',
+      properties: { issueId: { type: 'string' }, priority: { type: 'string', enum: ['urgent', 'high', 'normal'] }, kind: { type: 'string', enum: ['problem', 'request', 'idea'] }, assigneeId: { type: 'string' }, rootCause: { type: 'string' } },
+      required: ['issueId'],
+    },
+    run: async (a) =>
+      ok(await setIssueMetaAction({
+        id: str(a.issueId, 60),
+        priority: (['urgent', 'high', 'normal'].includes(str(a.priority)) ? str(a.priority) : undefined) as 'high' | undefined,
+        kind: (['problem', 'request', 'idea'].includes(str(a.kind)) ? str(a.kind) : undefined) as 'idea' | undefined,
+        assignedTo: a.assigneeId === undefined ? undefined : uuidOr(a.assigneeId),
+        rootCause: a.rootCause === undefined ? undefined : str(a.rootCause, 1000),
+      })),
+  },
+  {
+    name: 'issue_to_task',
+    description: 'Turn an issue into a task for a staff member with a deadline (the issue moves to in progress).',
+    write: true,
+    input: { type: 'object', properties: { issueId: { type: 'string' }, assigneeId: { type: 'string' }, deadline: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:mm' } }, required: ['issueId', 'assigneeId', 'deadline'] },
+    run: async (a) => ok(await issueToTaskAction({ id: str(a.issueId, 60), assigneeId: staffId(a.assigneeId), deadline: toDeadline(str(a.deadline, 40)) })),
+  },
+  {
+    name: 'evaluate_self_dev',
+    description: 'Evaluate a self-development report: score (points, no upper limit), written rating, stars (target total for this report) and an optional bonus in so\'m. Ids from self_dev_reports.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: { reportId: { type: 'string' }, staffId: { type: 'string' }, score: { type: 'number' }, rating: { type: 'string' }, stars: { type: 'number' }, bonusAmount: { type: 'number', description: 'so\'m, optional' } },
+      required: ['reportId', 'staffId', 'score'],
+    },
+    run: async (a) =>
+      ok(await saveEvaluationAction({}, form({
+        id: str(a.reportId, 60), userId: staffId(a.staffId), ceoScore: String(num(a.score, 0, 0, 1_000_000)), ceoRating: str(a.rating, 2000) || undefined,
+        starAward: a.stars === undefined ? undefined : String(num(a.stars, 0, 0, 100000)), bonusAmount: a.bonusAmount === undefined ? undefined : String(Math.abs(money(a.bonusAmount))),
+      }))),
+  },
+  {
+    name: 'decide_market_order',
+    description: 'Approve or reject a Market order (paid in stars; rejecting refunds the stars).',
+    write: true,
+    input: { type: 'object', properties: { orderId: { type: 'string' }, approve: { type: 'boolean' }, note: { type: 'string' } }, required: ['orderId', 'approve'] },
+    run: async (a) => ok(await decideMarketOrderAction({}, form({ orderId: str(a.orderId, 60), status: a.approve === true ? 'approved' : 'rejected', note: str(a.note, 500) || undefined }))),
+  },
+  {
+    name: 'market_order_handed_over',
+    description: 'Mark an approved Market order as handed over to the person (or undo that).',
+    write: true,
+    input: { type: 'object', properties: { orderId: { type: 'string' }, handedOver: { type: 'boolean' } }, required: ['orderId', 'handedOver'] },
+    run: async (a) => ok(await setMarketOrderFulfilledAction(str(a.orderId, 60), a.handedOver === true)),
+  },
+  {
+    name: 'okr_checkin',
+    description: 'This week\'s check-in for a key result: current value (manual KRs), confidence (on / risk / off) and a note.',
+    write: true,
+    input: { type: 'object', properties: { krId: { type: 'string' }, value: { type: 'number' }, confidence: { type: 'string', enum: ['on', 'risk', 'off'] }, note: { type: 'string' } }, required: ['krId', 'confidence'] },
+    run: async (a) =>
+      ok(await checkInKrAction({ krId: str(a.krId, 60), value: typeof a.value === 'number' ? a.value : null, confidence: (['on', 'risk', 'off'].includes(str(a.confidence)) ? str(a.confidence) : 'on') as 'on', note: str(a.note, 500) })),
+  },
+  {
+    name: 'close_objective',
+    description: 'Close a strategy objective at quarter end with a score 0–1 and a short retro.',
+    write: true,
+    input: { type: 'object', properties: { objectiveId: { type: 'string' }, score: { type: 'number', description: '0 to 1' }, retro: { type: 'string' } }, required: ['objectiveId', 'score'] },
+    run: async (a) => ok(await closeObjectiveAction({ id: str(a.objectiveId, 60), score: Math.min(1, Math.max(0, Number(a.score) || 0)), retro: str(a.retro, 1000) })),
+  },
+  {
+    name: 'review_lesson_plan',
+    description: 'Mark a teacher\'s lesson plan good, or send it back with a note.',
+    write: true,
+    input: { type: 'object', properties: { lessonId: { type: 'string' }, verdict: { type: 'string', enum: ['ok', 'needs_work'] }, note: { type: 'string' } }, required: ['lessonId', 'verdict'] },
+    run: async (a) => ok(await reviewLessonAction({ lessonId: str(a.lessonId, 60), verdict: str(a.verdict) === 'needs_work' ? 'needs_work' : 'ok', note: str(a.note, 2000) })),
+  },
+  {
+    name: 'site_banner',
+    description: 'Show a short banner message at the top of the site for everyone (max 300 characters), or clear it.',
+    write: true,
+    input: { type: 'object', properties: { message: { type: 'string', description: 'Empty = remove the banner' } } },
+    run: async (a) => {
+      const m = str(a.message, 300);
+      return m ? ok(await publishAnnouncementAction({}, form({ message: m }))) : ok(await clearAnnouncementAction());
+    },
   },
 ];
 

@@ -5657,7 +5657,11 @@
       "tasks": "Bugungi vazifalarim qanday?",
       "checklist": "Checklistimda nima qoldi?",
       "goals": "Bu haftalik maqsadlarim",
-      "find": "Saytdan kimnidir topib ber"
+      "find": "Saytdan kimnidir topib ber",
+      "ceoToday": "Bugun nima tasdiq kutyapti?",
+      "ceoPayroll": "Shu oy oylik hisoboti",
+      "ceoDebtors": "Qarzdor o'quvchilar",
+      "ceoStars": "Yulduzlar reytingi"
     },
     "thinking": "O‘ylayapman…",
     "placeholder": "Agenix'ga yozing…",
@@ -5729,7 +5733,25 @@
       "phone": "Telefon",
       "course": "Kurs",
       "lostReason": "Rad sababi",
-      "notify": "Telegramga xabar"
+      "notify": "Telegramga xabar",
+      "issue": "Murojaat",
+      "order": "Buyurtma",
+      "report": "Hisobot",
+      "bonusAmount": "Bonus",
+      "stage": "Bosqich",
+      "starReward": "Yulduz mukofoti",
+      "starPenalty": "Kechiksa jarima (yulduz)",
+      "requiresProof": "Fayl shart",
+      "repeat": "Takrorlash",
+      "score": "Ball",
+      "rating": "Baho matni",
+      "message": "Xabar",
+      "verdict": "Xulosa",
+      "confidence": "Ishonch",
+      "value": "Qiymat",
+      "retro": "Xulosa",
+      "handedOver": "Topshirildi",
+      "rootCause": "Asosiy sabab"
     },
     "tools": {
       "whoami": "Ruxsatlaringiz tekshirilmoqda…",
@@ -5802,7 +5824,11 @@
       "student_payments": "To'lovlar ko'rilmoqda…",
       "student_open_charge": "Yechim ko'rilmoqda…",
       "student_notes": "Izohlar ko'rilmoqda…",
-      "sales_board": "Sotuv doskasi ko'rilmoqda…"
+      "sales_board": "Sotuv doskasi ko'rilmoqda…",
+      "self_dev_reports": "Hisobotlar ko'rilmoqda…",
+      "market_admin": "Market ko'rilmoqda…",
+      "strategy_overview": "Strategiya ko'rilmoqda…",
+      "platform_health": "Sayt holati tekshirilmoqda…"
     },
     "actions": {
       "create_task": "Vazifa berish",
@@ -5855,7 +5881,19 @@
       "move_lead": "Lidni bosqichga o'tkazish",
       "convert_lead": "Liddan o'quvchi qilish",
       "message_lead": "Lidga xabar",
-      "archive_lead": "Lidni arxivlash"
+      "archive_lead": "Lidni arxivlash",
+      "assign_task_full": "Vazifa berish (yulduz, jarima, takror)",
+      "stop_task_repeat": "Takrorlanishni to'xtatish",
+      "move_issue": "Murojaatni bosqichga o'tkazish",
+      "set_issue_details": "Murojaat tafsilotlari",
+      "issue_to_task": "Murojaatdan vazifa",
+      "evaluate_self_dev": "O'z-o'zini rivojlantirishni baholash",
+      "decide_market_order": "Market buyurtmasiga qaror",
+      "market_order_handed_over": "Buyurtma topshirildi",
+      "okr_checkin": "OKR haftalik belgi",
+      "close_objective": "Maqsadni yopish",
+      "review_lesson_plan": "Dars rejasini baholash",
+      "site_banner": "Saytdagi e’lon satri"
     },
     "err": {
       "failed": "Javob olinmadi, qayta urinib ko‘ring.",
@@ -5921,6 +5959,7 @@
       "provider": "Provayder:",
       "providerAnthropic": "Anthropic"
     },
-    "money": "Pul"
+    "money": "Pul",
+    "introCeo": "CEO nomidan ishlayman: ball berish, oylik va to'lovlar, KPI, HR, o'quvchilar. Har o'zgarishdan oldin sizdan tasdiq so'rayman."
   }
 }

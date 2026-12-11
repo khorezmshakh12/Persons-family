@@ -26,6 +26,8 @@ const ABOUT = 'agenix:about';
 type About = Record<string, { money?: boolean; lines?: [string, string][] }>;
 const ENDPOINT = '/staff/api/agenix';
 const SUGGESTIONS = ['tasks', 'checklist', 'goals', 'find'] as const;
+/** The CEO's assistant does the CEO's work (owner, 2026-12-11). */
+const CEO_SUGGESTIONS = ['ceoToday', 'ceoPayroll', 'ceoDebtors', 'ceoStars'] as const;
 /** Fields of a change worth showing in the confirm card (ids are noise). */
 const SHOWN = ['title', 'text', 'body', 'description', 'status', 'deadline', 'period', 'done', 'priority'];
 
@@ -261,7 +263,7 @@ export function Agenix() {
                   </span>
                   <div className="flex flex-col gap-1.5">
                     <p className="text-lg font-bold tracking-tight">{t('hello')}</p>
-                    <p className="text-sm text-au-muted">{blocked ? (status?.isCeo ? t('notConfiguredCeo') : t('notConfigured')) : t('intro')}</p>
+                    <p className="text-sm text-au-muted">{blocked ? (status?.isCeo ? t('notConfiguredCeo') : t('notConfigured')) : status?.isCeo ? t('introCeo') : t('intro')}</p>
                   </div>
                   {blocked && status?.isCeo && (
                     <Link href="/settings?s=ai" onClick={() => setOpen(false)} className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black px-3.5 py-2 text-sm font-semibold text-white">
@@ -271,7 +273,7 @@ export function Agenix() {
                   )}
                   {!blocked && (
                     <div className="flex flex-wrap gap-2">
-                      {SUGGESTIONS.map((s) => (
+                      {(status?.isCeo ? CEO_SUGGESTIONS : SUGGESTIONS).map((s) => (
                         <button key={s} type="button" onClick={() => send(t(`suggest.${s}`))} className="rounded-full border border-au-line bg-au-card px-3 py-1.5 text-[13px] font-medium text-au-ink transition hover:border-[var(--agenix-green)] hover:bg-au-card-2">
                           {t(`suggest.${s}`)}
                         </button>

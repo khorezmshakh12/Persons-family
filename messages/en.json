@@ -5657,7 +5657,11 @@
       "tasks": "How are my tasks today?",
       "checklist": "What's left on my checklist?",
       "goals": "My goals this week",
-      "find": "Find someone on the site"
+      "find": "Find someone on the site",
+      "ceoToday": "What is waiting for my approval today?",
+      "ceoPayroll": "This month's payroll",
+      "ceoDebtors": "Students in debt",
+      "ceoStars": "Star ranking"
     },
     "thinking": "Thinking…",
     "placeholder": "Message Agenix…",
@@ -5729,7 +5733,25 @@
       "phone": "Phone",
       "course": "Course",
       "lostReason": "Lost reason",
-      "notify": "Telegram notice"
+      "notify": "Telegram notice",
+      "issue": "Issue",
+      "order": "Order",
+      "report": "Report",
+      "bonusAmount": "Bonus",
+      "stage": "Stage",
+      "starReward": "Star reward",
+      "starPenalty": "Late penalty (stars)",
+      "requiresProof": "Proof required",
+      "repeat": "Repeat",
+      "score": "Score",
+      "rating": "Rating",
+      "message": "Message",
+      "verdict": "Verdict",
+      "confidence": "Confidence",
+      "value": "Value",
+      "retro": "Retro",
+      "handedOver": "Handed over",
+      "rootCause": "Root cause"
     },
     "tools": {
       "whoami": "Checking your access…",
@@ -5802,7 +5824,11 @@
       "student_payments": "Loading payments…",
       "student_open_charge": "Loading charge…",
       "student_notes": "Loading notes…",
-      "sales_board": "Loading sales board…"
+      "sales_board": "Loading sales board…",
+      "self_dev_reports": "Loading reports…",
+      "market_admin": "Loading Market…",
+      "strategy_overview": "Loading strategy…",
+      "platform_health": "Checking site health…"
     },
     "actions": {
       "create_task": "Give a task",
@@ -5855,7 +5881,19 @@
       "move_lead": "Move lead",
       "convert_lead": "Convert lead to student",
       "message_lead": "Message lead",
-      "archive_lead": "Archive lead"
+      "archive_lead": "Archive lead",
+      "assign_task_full": "Give task (stars, penalty, repeat)",
+      "stop_task_repeat": "Stop repeating task",
+      "move_issue": "Move issue",
+      "set_issue_details": "Issue details",
+      "issue_to_task": "Issue to task",
+      "evaluate_self_dev": "Evaluate self-development",
+      "decide_market_order": "Decide Market order",
+      "market_order_handed_over": "Order handed over",
+      "okr_checkin": "OKR check-in",
+      "close_objective": "Close objective",
+      "review_lesson_plan": "Review lesson plan",
+      "site_banner": "Site banner"
     },
     "err": {
       "failed": "No answer, please try again.",
@@ -5921,6 +5959,7 @@
       "provider": "Provider:",
       "providerAnthropic": "Anthropic"
     },
-    "money": "Money"
+    "money": "Money",
+    "introCeo": "I work as the CEO: stars, payroll and payments, KPI, HR, students. I ask you to confirm every change first."
   }
 }

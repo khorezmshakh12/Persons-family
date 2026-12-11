@@ -5657,7 +5657,11 @@
       "tasks": "Как мои задачи сегодня?",
       "checklist": "Что осталось в моём чек-листе?",
       "goals": "Мои цели на неделю",
-      "find": "Найди человека на сайте"
+      "find": "Найди человека на сайте",
+      "ceoToday": "Что ждёт моего решения сегодня?",
+      "ceoPayroll": "Зарплата за этот месяц",
+      "ceoDebtors": "Ученики-должники",
+      "ceoStars": "Рейтинг звёзд"
     },
     "thinking": "Думаю…",
     "placeholder": "Напишите Agenix…",
@@ -5729,7 +5733,25 @@
       "phone": "Телефон",
       "course": "Курс",
       "lostReason": "Причина отказа",
-      "notify": "Уведомление в Telegram"
+      "notify": "Уведомление в Telegram",
+      "issue": "Обращение",
+      "order": "Заказ",
+      "report": "Отчёт",
+      "bonusAmount": "Бонус",
+      "stage": "Этап",
+      "starReward": "Награда (звёзды)",
+      "starPenalty": "Штраф за опоздание",
+      "requiresProof": "Нужен файл",
+      "repeat": "Повтор",
+      "score": "Баллы",
+      "rating": "Оценка",
+      "message": "Сообщение",
+      "verdict": "Вердикт",
+      "confidence": "Уверенность",
+      "value": "Значение",
+      "retro": "Ретро",
+      "handedOver": "Выдано",
+      "rootCause": "Причина"
     },
     "tools": {
       "whoami": "Проверяю доступ…",
@@ -5802,7 +5824,11 @@
       "student_payments": "Платежи…",
       "student_open_charge": "Списание…",
       "student_notes": "Заметки…",
-      "sales_board": "Доска продаж…"
+      "sales_board": "Доска продаж…",
+      "self_dev_reports": "Отчёты…",
+      "market_admin": "Маркет…",
+      "strategy_overview": "Стратегия…",
+      "platform_health": "Состояние сайта…"
     },
     "actions": {
       "create_task": "Дать задачу",
@@ -5855,7 +5881,19 @@
       "move_lead": "Переместить лид",
       "convert_lead": "Сделать учеником",
       "message_lead": "Сообщение лиду",
-      "archive_lead": "Лид в архив"
+      "archive_lead": "Лид в архив",
+      "assign_task_full": "Задача (звёзды, штраф, повтор)",
+      "stop_task_repeat": "Остановить повтор",
+      "move_issue": "Этап обращения",
+      "set_issue_details": "Детали обращения",
+      "issue_to_task": "Обращение в задачу",
+      "evaluate_self_dev": "Оценить саморазвитие",
+      "decide_market_order": "Решение по заказу",
+      "market_order_handed_over": "Заказ выдан",
+      "okr_checkin": "Чек-ин OKR",
+      "close_objective": "Закрыть цель",
+      "review_lesson_plan": "Оценить план урока",
+      "site_banner": "Баннер на сайте"
     },
     "err": {
       "failed": "Ответ не получен, попробуйте ещё раз.",
@@ -5921,6 +5959,7 @@
       "provider": "Провайдер:",
       "providerAnthropic": "Anthropic"
     },
-    "money": "Деньги"
+    "money": "Деньги",
+    "introCeo": "Работаю от имени CEO: звёзды, зарплата и платежи, KPI, HR, ученики. Каждое изменение сначала подтверждаете вы."
   }
 }

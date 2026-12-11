@@ -271,7 +271,9 @@ export async function POST(req: Request) {
           if (msg.stop_reason !== 'tool_use' || calls.length === 0) break;
           if (calls.some((c) => writeNames.has(c.name))) {
             const writes = calls.filter((c) => writeNames.has(c.name));
-            const about = await runAsApiPrincipal(principal, () => describeCalls(writes.map((c) => ({ id: c.id, name: c.name, input: (c.input ?? {}) as Record<string, unknown> }))));
+            const about = await runAsApiPrincipal(principal, () => describeCalls(writes.map((c) => ({ id: c.id, name: c.name, input: (c.input ?? {}) as Record<string, unknown> })))).catch(
+              (e) => (console.error('[agenix] describe failed', e instanceof Error ? e.message : e), {} as Record<string, never>),
+            );
             send({ t: 'confirm', calls: writes.map((c) => ({ id: c.id, name: c.name, input: c.input, money: MONEY_TOOLS.has(c.name), lines: about[c.id] ?? [] })) });
             break;
           }
