@@ -5706,7 +5706,10 @@
       "date": "Date",
       "grade": "Grade",
       "category": "Category",
-      "comment": "Comment"
+      "comment": "Comment",
+      "entry": "Entry",
+      "people": "People",
+      "horizon": "Horizon"
     },
     "tools": {
       "whoami": "Checking your access…",
@@ -5754,7 +5757,28 @@
       "create_event": "Adding event…",
       "checklist_feedback": "Writing feedback…",
       "review_growth_stage": "Saving stage…",
-      "set_hire_date": "Saving date…"
+      "set_hire_date": "Saving date…",
+      "payroll_month": "Building payroll…",
+      "payroll_history": "Loading payroll log…",
+      "payroll_by_month": "Summing by month…",
+      "finance_ledger": "Loading finance entries…",
+      "advance_requests": "Loading advance requests…",
+      "reimbursements": "Loading reimbursements…",
+      "finance_monitor": "Opening finance monitor…",
+      "finance_overview": "Checking finances…",
+      "accounting_month": "Opening accounting…",
+      "strategy_finance": "Loading strategy finance…",
+      "bpoint_goals": "Loading B-point…",
+      "add_finance_entry": "Writing entry…",
+      "edit_finance_entry": "Editing entry…",
+      "delete_finance_entry": "Removing entry…",
+      "decide_advance": "Saving decision…",
+      "decide_reimbursement": "Saving decision…",
+      "pay_all_remaining": "Paying…",
+      "payroll_note": "Saving note…",
+      "grade_kpi_plan": "Grading KPI…",
+      "fine_for_warning": "Writing fine…",
+      "set_bpoint": "Saving B-point…"
     },
     "actions": {
       "create_task": "Give a task",
@@ -5776,7 +5800,17 @@
       "create_event": "Add calendar event",
       "checklist_feedback": "Checklist feedback",
       "review_growth_stage": "Review growth stage",
-      "set_hire_date": "Set hire date"
+      "set_hire_date": "Set hire date",
+      "add_finance_entry": "Add finance entry",
+      "edit_finance_entry": "Edit finance entry",
+      "delete_finance_entry": "Remove (undo) finance entry",
+      "decide_advance": "Decide advance request",
+      "decide_reimbursement": "Decide reimbursement",
+      "pay_all_remaining": "Pay everyone what is owed",
+      "payroll_note": "Save payroll note",
+      "grade_kpi_plan": "Grade KPI (money)",
+      "fine_for_warning": "Fine for a warning",
+      "set_bpoint": "Set B-point target"
     },
     "err": {
       "failed": "No answer, please try again.",

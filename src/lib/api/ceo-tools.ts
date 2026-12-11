@@ -20,6 +20,19 @@ import { loadHrPeople } from '@/lib/hr-data';
 import { loadGrowthTeam } from '@/lib/hr-growth-data';
 import { loadProfileCard, loadWork } from '@/lib/profile-insights';
 import { getStarBalances } from '@/lib/stars';
+import { addFinanceEntryAction, updateFinanceEntryAction, deleteFinanceEntryAction } from '@/lib/actions/finance';
+import { decideAdvanceAction, decideReimbursementAction, payAllRemainingAction, savePayRunNoteAction } from '@/lib/actions/pay-run';
+import { gradeKpiPlanAction } from '@/lib/actions/kpi-plan';
+import { assignPunishmentAction } from '@/lib/actions/warnings';
+import { setBpointAction } from '@/lib/actions/bpoint';
+import { loadAdvances, loadPayLines, loadPayRun, loadPayRunLog, loadReimbursements, loadPayByMonth } from '@/lib/pay-run-data';
+import { totals } from '@/lib/pay-run';
+import { loadCashBoxes } from '@/lib/pay-cash';
+import { loadMonitor } from '@/lib/monitor-data';
+import { loadFinanceSnapshot } from '@/lib/aurora-dashboard';
+import { loadClosePeriod } from '@/lib/acct-close';
+import { loadFinInputs } from '@/lib/strategy-finance-data';
+import { loadBpointGoals } from '@/lib/bpoint-data';
 
 /**
  * CEO-only Agenix tools (owner, 2026-12-11): whatever the CEO can do on the
@@ -66,6 +79,20 @@ function staffId(v: unknown): string {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ToolError('staff id expected (get it from staff_directory or search)');
   return id;
 }
+
+/** 'YYYY-MM' (or 'YYYY-MM-01') → 'YYYY-MM-01'; default this month. */
+function period(v: unknown): string {
+  const m = str(v, 10).slice(0, 7);
+  return `${isMonth(m) ? m : tashkentMonthKey()}-01`;
+}
+/** A cash box code (4 digits) or undefined — the action checks it exists. */
+const box = (v: unknown) => (/^\d{4}$/.test(str(v, 4)) ? str(v, 4) : undefined);
+function money(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[\s,]/g, ''));
+  if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 1e10) throw new ToolError('amount: a non-zero number of so\'m');
+  return Math.round(n);
+}
+const ENTRY_KINDS = ['adjustment', 'salary', 'advance', 'penalty'] as const;
 
 export const CEO_TOOLS: CeoTool[] = [
   // ───────────── read ─────────────
@@ -337,6 +364,240 @@ export const CEO_TOOLS: CeoTool[] = [
       if (!cur) throw new ToolError('staff not found');
       const pick = (v: unknown, old: string | null) => (v === undefined ? old : isDay(str(v, 10)) ? str(v, 10) : null);
       return ok(await updateEmploymentAction({ userId: id, hireDate: pick(a.hireDate, cur.hire_date), probationUntil: pick(a.probationUntil, cur.probation_until) }));
+    },
+  },
+  // ───────────── finance (phase 2) — read ─────────────
+  {
+    name: 'payroll_month',
+    description: 'Payroll for a month (Moliya): per person base, KPI, bonuses, deductions, carry, payable, paid, advances, remaining, flags; plus company totals, the pay-run note and status.',
+    write: false,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM, default this month' }, staffId: { type: 'string', description: 'Optional: only this person' } } },
+    run: async (a) => {
+      const per = period(a.month);
+      const lines = await loadPayLines(per, a.staffId ? staffId(a.staffId) : undefined);
+      const run = await loadPayRun(per);
+      return { period: per, totals: totals(lines), run: { status: run.status, note: run.note, carried: run.carried }, lines };
+    },
+  },
+  {
+    name: 'payroll_history',
+    description: 'Payroll change log for a month: who added, edited or removed which entry and when.',
+    write: false,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' } } },
+    run: async (a) => loadPayRunLog(period(a.month)),
+  },
+  {
+    name: 'payroll_by_month',
+    description: 'Totals per month over a range (payable, paid…) for the company or one person — for trends and comparisons.',
+    write: false,
+    input: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM' }, to: { type: 'string', description: 'YYYY-MM, default this month' }, staffId: { type: 'string' } }, required: ['from'] },
+    run: async (a) => loadPayByMonth(period(a.from), period(a.to), a.staffId ? staffId(a.staffId) : undefined),
+  },
+  {
+    name: 'finance_ledger',
+    description: 'Raw finance entries (oylik, avans, bonus, jarima, KPI, corrections…) with their ids — needed to edit or undo one. Filter by person and/or month.',
+    write: false,
+    input: { type: 'object', properties: { staffId: { type: 'string' }, month: { type: 'string', description: 'YYYY-MM' }, limit: { type: 'number' } } },
+    run: async (a) => {
+      const id = a.staffId ? staffId(a.staffId) : '';
+      const per = a.month ? period(a.month) : '';
+      return sql`
+        select e.id, e.staff_id, trim(p.first_name || ' ' || p.last_name) as staff, e.title, e.amount, e.kind, e.source,
+               e.period::text as period, e.method, e.note, e.created_at::text as created_at
+        from finance_entries e join profiles p on p.id = e.staff_id
+        where (${id} = '' or e.staff_id::text = ${id}) and (${per} = '' or e.period = ${per || null}::date)
+        order by e.created_at desc limit ${num(a.limit, 80, 1, 500)}`;
+    },
+  },
+  {
+    name: 'advance_requests',
+    description: 'Staff advance (avans) requests and their status; pending ones wait for the CEO.',
+    write: false,
+    input: { type: 'object', properties: { staffId: { type: 'string' }, status: { type: 'string', description: 'Optional filter, e.g. pending' } } },
+    run: async (a) => {
+      const rows = await loadAdvances(a.staffId ? staffId(a.staffId) : undefined);
+      const st = str(a.status, 20);
+      return st ? rows.filter((r) => (r as { status?: string }).status === st) : rows;
+    },
+  },
+  {
+    name: 'reimbursements',
+    description: 'Staff expense reimbursement (kompensatsiya) requests and their status.',
+    write: false,
+    input: { type: 'object', properties: { staffId: { type: 'string' }, status: { type: 'string' } } },
+    run: async (a) => {
+      const rows = await loadReimbursements(a.staffId ? staffId(a.staffId) : undefined);
+      const st = str(a.status, 20);
+      return st ? rows.filter((r) => (r as { status?: string }).status === st) : rows;
+    },
+  },
+  {
+    name: 'finance_monitor',
+    description: 'Finance Monitor for a month: every employee with their money operations and all transactions, compared with the previous month.',
+    write: false,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' } } },
+    run: async (a) => loadMonitor(period(a.month).slice(0, 7)),
+  },
+  {
+    name: 'finance_overview',
+    description: 'Short money snapshot for this month (given, paid, extras) and the cash boxes (to-pay-from codes).',
+    write: false,
+    input: { type: 'object', properties: {} },
+    run: async (_a, { profile }) => {
+      const [snap, boxes] = await Promise.all([loadFinanceSnapshot({ userId: profile.id, role: profile.role }), loadCashBoxes()]);
+      return { snapshot: snap, cashBoxes: boxes };
+    },
+  },
+  {
+    name: 'accounting_month',
+    description: 'Accounting (Buxgalteriya) month-close view: postings, depreciation, tax, cash and the close status for a month.',
+    write: false,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' } } },
+    run: async (a) => loadClosePeriod(period(a.month).slice(0, 7)),
+  },
+  {
+    name: 'strategy_finance',
+    description: 'Strategy › Moliya inputs: revenue, costs and plan figures by month.',
+    write: false,
+    input: { type: 'object', properties: {} },
+    run: async () => loadFinInputs(),
+  },
+  {
+    name: 'bpoint_goals',
+    description: 'A staff member\'s B-nuqta income goals (6 months / 1 year / 3 years) and progress.',
+    write: false,
+    input: { type: 'object', properties: { staffId: { type: 'string' } }, required: ['staffId'] },
+    run: async (a) => loadBpointGoals(staffId(a.staffId)),
+  },
+
+  // ───────────── finance — write (money; each one confirmed) ─────────────
+  {
+    name: 'add_finance_entry',
+    description: 'Write a money entry for a staff member in a payroll month: kind salary (oylik paid), advance (avans paid), penalty (jarima, amount is taken off) or adjustment (bonus / other). Payments need the cash box they left from (finance_overview lists cash boxes).',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: {
+        staffId: { type: 'string' },
+        kind: { type: 'string', enum: [...ENTRY_KINDS] },
+        title: { type: 'string', description: 'e.g. Oylik, Avans, Bonus, Jarima' },
+        amount: { type: 'number', description: 'so\'m, positive (a penalty is stored as a deduction automatically)' },
+        month: { type: 'string', description: 'Payroll month YYYY-MM, default this month' },
+        method: { type: 'string', description: 'Cash box code (4 digits) for salary / advance payments' },
+        note: { type: 'string' },
+      },
+      required: ['staffId', 'kind', 'title', 'amount'],
+    },
+    run: async (a) => {
+      const kind = (ENTRY_KINDS as readonly string[]).includes(str(a.kind)) ? str(a.kind) : 'adjustment';
+      const amt = Math.abs(money(a.amount));
+      const r = ok(
+        await addFinanceEntryAction(undefined, form({
+          staffId: staffId(a.staffId), kind, title: str(a.title, 200), amount: String(kind === 'penalty' ? -amt : amt),
+          period: period(a.month), method: box(a.method), note: str(a.note, 1000) || undefined,
+        })),
+      );
+      return { ok: true, entryId: r?.entryId, undo: 'delete_finance_entry with this entryId' };
+    },
+  },
+  {
+    name: 'edit_finance_entry',
+    description: 'Change a hand-written finance entry (title, amount, note, its month, cash box). The kind stays. Ids from finance_ledger.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: { entryId: { type: 'string' }, title: { type: 'string' }, amount: { type: 'number', description: 'so\'m, plain positive number' }, month: { type: 'string', description: 'YYYY-MM, to move it' }, method: { type: 'string' }, note: { type: 'string' } },
+      required: ['entryId', 'title', 'amount'],
+    },
+    run: async (a) =>
+      ok(await updateFinanceEntryAction(undefined, form({
+        entryId: str(a.entryId, 60), title: str(a.title, 200), amount: String(Math.abs(money(a.amount))),
+        period: a.month ? period(a.month) : undefined, method: box(a.method), note: str(a.note, 1000) || undefined,
+      }))),
+  },
+  {
+    name: 'delete_finance_entry',
+    description: 'Remove (undo) a hand-written finance entry or withdraw an approved advance. Ids from finance_ledger.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { entryId: { type: 'string' } }, required: ['entryId'] },
+    run: async (a) => ok(await deleteFinanceEntryAction(undefined, form({ entryId: str(a.entryId, 60) }))),
+  },
+  {
+    name: 'decide_advance',
+    description: 'Approve or reject a staff advance (avans) request. Approving pays it from a cash box and holds it back from a month (default this month).',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: { requestId: { type: 'string' }, approve: { type: 'boolean' }, note: { type: 'string' }, month: { type: 'string', description: 'Month it is held back from, YYYY-MM' }, method: { type: 'string', description: 'Cash box code' } },
+      required: ['requestId', 'approve'],
+    },
+    run: async (a) =>
+      ok(await decideAdvanceAction({ id: str(a.requestId, 60), approve: a.approve === true, note: str(a.note, 500), targetPeriod: a.month ? period(a.month) : undefined, method: box(a.method) })),
+  },
+  {
+    name: 'decide_reimbursement',
+    description: 'Approve (added to a month\'s pay) or reject a staff expense reimbursement request.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { requestId: { type: 'string' }, approve: { type: 'boolean' }, note: { type: 'string' }, month: { type: 'string', description: 'YYYY-MM' } }, required: ['requestId', 'approve'] },
+    run: async (a) => ok(await decideReimbursementAction({ id: str(a.requestId, 60), approve: a.approve === true, note: str(a.note, 500), targetPeriod: a.month ? period(a.month) : undefined })),
+  },
+  {
+    name: 'pay_all_remaining',
+    description: 'Pay everyone what is still owed for a month in one go (Moliya › «Hammasini to\'lash»), from one cash box. Safe to repeat: pays only what is owed at that moment.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { month: { type: 'string', description: 'YYYY-MM' }, method: { type: 'string', description: 'Cash box code' } }, required: ['month', 'method'] },
+    run: async (a) => ok(await payAllRemainingAction({ period: period(a.month), method: box(a.method) })),
+  },
+  {
+    name: 'payroll_note',
+    description: 'Save the note on a month\'s payroll.',
+    write: true,
+    input: { type: 'object', properties: { month: { type: 'string' }, note: { type: 'string' } }, required: ['month', 'note'] },
+    run: async (a) => ok(await savePayRunNoteAction({ period: period(a.month), note: str(a.note, 2000) })),
+  },
+  {
+    name: 'grade_kpi_plan',
+    description: 'Grade a finished month\'s KPI plan (bad / good / great). The KPI money for that month is computed from the plan\'s percentages (or a manual amount) and written to finance; re-grading replaces it.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: { planId: { type: 'string' }, grade: { type: 'string', enum: ['bad', 'good', 'great'] }, amount: { type: 'number', description: 'Optional manual override in so\'m (signed)' }, note: { type: 'string' } },
+      required: ['planId', 'grade'],
+    },
+    run: async (a) => {
+      const g = str(a.grade);
+      if (!['bad', 'good', 'great'].includes(g)) throw new ToolError('grade: bad, good or great');
+      const amount = a.amount === undefined || a.amount === null || a.amount === '' ? null : Math.round(Number(a.amount));
+      if (amount !== null && !Number.isFinite(amount)) throw new ToolError('amount: a number');
+      return ok(await gradeKpiPlanAction({ planId: str(a.planId, 60), grade: g as 'good', amount, note: str(a.note, 2000) }));
+    },
+  },
+  {
+    name: 'fine_for_warning',
+    description: 'Attach a fine (jarima, so\'m) to an existing warning of a staff member (ids from warnings_list).',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { staffId: { type: 'string' }, warningId: { type: 'string' }, amount: { type: 'number' }, reason: { type: 'string' } }, required: ['staffId', 'warningId', 'amount'] },
+    run: async (a) =>
+      ok(await assignPunishmentAction({}, form({ staffId: staffId(a.staffId), warningId: str(a.warningId, 60), amount: String(Math.abs(money(a.amount))), reason: str(a.reason, 500) || undefined }))),
+  },
+  {
+    name: 'set_bpoint',
+    description: 'Set a staff member\'s B-nuqta income target for a horizon (6m, 1y or 3y), in so\'m.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { staffId: { type: 'string' }, horizon: { type: 'string', enum: ['6m', '1y', '3y'] }, amount: { type: 'number' }, note: { type: 'string' } }, required: ['staffId', 'horizon', 'amount'] },
+    run: async (a) => {
+      const h = str(a.horizon);
+      if (!['6m', '1y', '3y'].includes(h)) throw new ToolError('horizon: 6m, 1y or 3y');
+      return ok(await setBpointAction({ staffId: staffId(a.staffId), horizon: h as '1y', amount: Math.abs(money(a.amount)), note: str(a.note, 500) || undefined }));
     },
   },
 ];

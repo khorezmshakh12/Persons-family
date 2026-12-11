@@ -5706,7 +5706,10 @@
       "date": "Дата",
       "grade": "Оценка",
       "category": "Категория",
-      "comment": "Комментарий"
+      "comment": "Комментарий",
+      "entry": "Запись",
+      "people": "Сотрудников",
+      "horizon": "Горизонт"
     },
     "tools": {
       "whoami": "Проверяю доступ…",
@@ -5754,7 +5757,28 @@
       "create_event": "Добавляю событие…",
       "checklist_feedback": "Пишу отзыв…",
       "review_growth_stage": "Сохраняю этап…",
-      "set_hire_date": "Сохраняю дату…"
+      "set_hire_date": "Сохраняю дату…",
+      "payroll_month": "Собираю зарплату…",
+      "payroll_history": "История зарплаты…",
+      "payroll_by_month": "Считаю по месяцам…",
+      "finance_ledger": "Финансовые записи…",
+      "advance_requests": "Запросы на аванс…",
+      "reimbursements": "Компенсации…",
+      "finance_monitor": "Монитор финансов…",
+      "finance_overview": "Состояние финансов…",
+      "accounting_month": "Бухгалтерия…",
+      "strategy_finance": "Финансы стратегии…",
+      "bpoint_goals": "B-point…",
+      "add_finance_entry": "Записываю…",
+      "edit_finance_entry": "Изменяю запись…",
+      "delete_finance_entry": "Удаляю запись…",
+      "decide_advance": "Сохраняю решение…",
+      "decide_reimbursement": "Сохраняю решение…",
+      "pay_all_remaining": "Выплачиваю…",
+      "payroll_note": "Сохраняю…",
+      "grade_kpi_plan": "Оцениваю KPI…",
+      "fine_for_warning": "Записываю штраф…",
+      "set_bpoint": "Сохраняю B-point…"
     },
     "actions": {
       "create_task": "Дать задачу",
@@ -5776,7 +5800,17 @@
       "create_event": "Добавить событие",
       "checklist_feedback": "Отзыв по чек-листу",
       "review_growth_stage": "Рассмотреть этап роста",
-      "set_hire_date": "Дата найма"
+      "set_hire_date": "Дата найма",
+      "add_finance_entry": "Добавить запись в финансы",
+      "edit_finance_entry": "Изменить запись",
+      "delete_finance_entry": "Удалить (отменить) запись",
+      "decide_advance": "Решение по авансу",
+      "decide_reimbursement": "Решение по компенсации",
+      "pay_all_remaining": "Выплатить всем остаток",
+      "payroll_note": "Сохранить комментарий к зарплате",
+      "grade_kpi_plan": "Оценить KPI (деньги)",
+      "fine_for_warning": "Штраф к предупреждению",
+      "set_bpoint": "Цель B-point"
     },
     "err": {
       "failed": "Ответ не получен, попробуйте ещё раз.",

@@ -1,5 +1,7 @@
 import 'server-only';
 import { sql } from '@/lib/db/client';
+import { loadPayLines } from '@/lib/pay-run-data';
+import { totals } from '@/lib/pay-run';
 
 /**
  * Human lines for Agenix's confirmation card: ids become names / titles,
@@ -17,7 +19,7 @@ export const som = (n: number) => `${Math.round(n).toString().replace(/\B(?=(\d{
 const PLAIN = [
   'title', 'text', 'body', 'content', 'description', 'reason', 'note', 'status', 'decision', 'deadline', 'period', 'month',
   'day', 'time', 'endDay', 'hireDate', 'probationUntil', 'done', 'approve', 'priority', 'audience', 'pinned', 'mustAck',
-  'pctBad', 'pctGood', 'pctGreat', 'kind', 'method', 'date', 'grade', 'category', 'comment',
+  'pctBad', 'pctGood', 'pctGreat', 'horizon', 'kind', 'method', 'date', 'grade', 'category', 'comment',
 ];
 const MONEY = ['amount', 'sum', 'fee', 'price'];
 
@@ -26,26 +28,32 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
   const tasks = new Set<string>();
   const plans = new Set<string>();
   const leaves = new Set<string>();
+  const advances = new Set<string>();
+  const reimb = new Set<string>();
+  const entries = new Set<string>();
   for (const c of calls) {
     for (const k of ['staffId', 'userId', 'assigneeId']) if (isUuid(c.input[k])) people.add(c.input[k] as string);
     if (isUuid(c.input.taskId)) tasks.add(c.input.taskId as string);
     if (isUuid(c.input.planId)) plans.add(c.input.planId as string);
-    if (isUuid(c.input.requestId)) leaves.add(c.input.requestId as string);
+    if (isUuid(c.input.entryId)) entries.add(c.input.entryId as string);
+    if (isUuid(c.input.requestId)) (c.name === 'decide_advance' ? advances : c.name === 'decide_reimbursement' ? reimb : leaves).add(c.input.requestId as string);
   }
+  type R = { id: string; n: string }[];
   const ids = (s: Set<string>) => [...s];
-  const [p, t, k, l] = await Promise.all([
-    people.size ? sql<{ id: string; n: string }[]>`select id, trim(first_name || ' ' || last_name) as n from profiles where id in ${sql(ids(people))}` : [],
-    tasks.size ? sql<{ id: string; n: string }[]>`select id, title as n from tasks where id in ${sql(ids(tasks))}` : [],
-    plans.size
-      ? sql<{ id: string; n: string }[]>`select k.id, trim(p.first_name || ' ' || p.last_name) || ' · ' || to_char(k.month, 'YYYY-MM') as n
-          from kpi_plans k join profiles p on p.id = k.user_id where k.id in ${sql(ids(plans))}`
-      : [],
-    leaves.size
-      ? sql<{ id: string; n: string }[]>`select r.id, trim(p.first_name || ' ' || p.last_name) || ' · ' || r.from_day::text || ' — ' || r.to_day::text as n
-          from leave_requests r join profiles p on p.id = r.user_id where r.id in ${sql(ids(leaves))}`
-      : [],
-  ]).catch(() => [[], [], [], []] as { id: string; n: string }[][]);
-  const nameOf = new Map([...p, ...t, ...k, ...l].map((r) => [r.id, r.n]));
+  const q = (set: Set<string>, run: (ids: string[]) => Promise<R>) => (set.size ? run(ids(set)).catch(() => [] as R) : Promise.resolve([] as R));
+  const who = `trim(p.first_name || ' ' || p.last_name)`;
+  const [p, t, k, l, adv, rb, en] = await Promise.all([
+    q(people, (x) => sql<R>`select id, trim(first_name || ' ' || last_name) as n from profiles where id in ${sql(x)}`),
+    q(tasks, (x) => sql<R>`select id, title as n from tasks where id in ${sql(x)}`),
+    q(plans, (x) => sql<R>`select k.id, ${sql.unsafe(who)} || ' · ' || to_char(k.month, 'YYYY-MM') as n from kpi_plans k join profiles p on p.id = k.user_id where k.id in ${sql(x)}`),
+    q(leaves, (x) => sql<R>`select r.id, ${sql.unsafe(who)} || ' · ' || r.from_day::text || ' — ' || r.to_day::text as n from leave_requests r join profiles p on p.id = r.user_id where r.id in ${sql(x)}`),
+    q(advances, (x) => sql<R>`select r.id, ${sql.unsafe(who)} || ' · ' || r.amount::bigint::text as n from advance_requests r join profiles p on p.id = r.staff_id where r.id in ${sql(x)}`),
+    q(reimb, (x) => sql<R>`select r.id, ${sql.unsafe(who)} || ' · ' || r.title || ' · ' || r.amount::bigint::text as n from reimbursements r join profiles p on p.id = r.staff_id where r.id in ${sql(x)}`),
+    q(entries, (x) => sql<R>`select e.id, ${sql.unsafe(who)} || ' · ' || e.title || ' · ' || e.amount::bigint::text || ' · ' || to_char(e.period, 'YYYY-MM') as n from finance_entries e join profiles p on p.id = e.staff_id where e.id in ${sql(x)}`),
+  ]);
+  // Sums inside the resolved text get thousand separators.
+  const pretty = (rows: R) => rows.map((r) => ({ id: r.id, n: r.n.replace(/(^|· )(-?\d{4,})(?= ·|$)/g, (_m, a: string, d: string) => `${a}${som(Number(d))}`) }));
+  const nameOf = new Map([...p, ...t, ...k, ...l, ...pretty(adv), ...pretty(rb), ...pretty(en)].map((r) => [r.id, r.n]));
 
   const out: Record<string, Line[]> = {};
   for (const c of calls) {
@@ -55,6 +63,15 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
     if (isUuid(c.input.taskId)) lines.push(['task', nameOf.get(c.input.taskId) ?? '?']);
     if (isUuid(c.input.planId)) lines.push(['plan', nameOf.get(c.input.planId) ?? '?']);
     if (isUuid(c.input.requestId)) lines.push(['request', nameOf.get(c.input.requestId) ?? '?']);
+    if (isUuid(c.input.entryId)) lines.push(['entry', nameOf.get(c.input.entryId) ?? '?']);
+    if (c.name === 'pay_all_remaining') {
+      // What «pay everyone» will actually pay right now.
+      const m = typeof c.input.month === 'string' && /^\d{4}-\d{2}/.test(c.input.month) ? `${c.input.month.slice(0, 7)}-01` : null;
+      if (m) {
+        const owed = (await loadPayLines(m).catch(() => [])).filter((x) => x.remaining > 0);
+        lines.push(['people', String(owed.length)], ['amount', som(totals(owed).remaining)]);
+      }
+    }
     if (typeof c.input.delta === 'number') lines.push(['stars', `${c.input.delta > 0 ? '+' : ''}${c.input.delta}`]);
     for (const m of MONEY) if (typeof c.input[m] === 'number') lines.push(['amount', som(c.input[m] as number)]);
     for (const f of PLAIN) {

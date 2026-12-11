@@ -5706,7 +5706,10 @@
       "date": "Sana",
       "grade": "Baho",
       "category": "Toifa",
-      "comment": "Izoh"
+      "comment": "Izoh",
+      "entry": "Yozuv",
+      "people": "Xodimlar soni",
+      "horizon": "Muddat"
     },
     "tools": {
       "whoami": "Ruxsatlaringiz tekshirilmoqda…",
@@ -5754,7 +5757,28 @@
       "create_event": "Tadbir qo'shilmoqda…",
       "checklist_feedback": "Izoh yozilmoqda…",
       "review_growth_stage": "Bosqich saqlanmoqda…",
-      "set_hire_date": "Sana saqlanmoqda…"
+      "set_hire_date": "Sana saqlanmoqda…",
+      "payroll_month": "Oylik hisoboti tayyorlanmoqda…",
+      "payroll_history": "Oylik tarixi ko‘rilmoqda…",
+      "payroll_by_month": "Oylar bo‘yicha hisoblanmoqda…",
+      "finance_ledger": "Moliya yozuvlari ko‘rilmoqda…",
+      "advance_requests": "Avans so‘rovlari ko‘rilmoqda…",
+      "reimbursements": "Kompensatsiyalar ko‘rilmoqda…",
+      "finance_monitor": "Moliya monitori ochilmoqda…",
+      "finance_overview": "Moliya holati ko‘rilmoqda…",
+      "accounting_month": "Buxgalteriya ochilmoqda…",
+      "strategy_finance": "Strategiya moliyasi ko‘rilmoqda…",
+      "bpoint_goals": "B-nuqta ko‘rilmoqda…",
+      "add_finance_entry": "Moliyaga yozilmoqda…",
+      "edit_finance_entry": "Yozuv o‘zgartirilmoqda…",
+      "delete_finance_entry": "Yozuv o‘chirilmoqda…",
+      "decide_advance": "Avans qarori saqlanmoqda…",
+      "decide_reimbursement": "Qaror saqlanmoqda…",
+      "pay_all_remaining": "To‘lanmoqda…",
+      "payroll_note": "Izoh saqlanmoqda…",
+      "grade_kpi_plan": "KPI baholanmoqda…",
+      "fine_for_warning": "Jarima yozilmoqda…",
+      "set_bpoint": "B-nuqta saqlanmoqda…"
     },
     "actions": {
       "create_task": "Vazifa berish",
@@ -5776,7 +5800,17 @@
       "create_event": "Taqvimga tadbir qo'shish",
       "checklist_feedback": "Checklistga izoh",
       "review_growth_stage": "Rivojlanish bosqichini ko'rib chiqish",
-      "set_hire_date": "Ishga kirgan sanani belgilash"
+      "set_hire_date": "Ishga kirgan sanani belgilash",
+      "add_finance_entry": "Moliyaga yozuv qo‘shish",
+      "edit_finance_entry": "Moliya yozuvini o‘zgartirish",
+      "delete_finance_entry": "Moliya yozuvini o‘chirish (qaytarish)",
+      "decide_advance": "Avans so‘roviga qaror",
+      "decide_reimbursement": "Kompensatsiyaga qaror",
+      "pay_all_remaining": "Hammaga qolgan oylikni to‘lash",
+      "payroll_note": "Oylik izohini saqlash",
+      "grade_kpi_plan": "KPI baholash (pul)",
+      "fine_for_warning": "Ogohlantirishga jarima",
+      "set_bpoint": "B-nuqta maqsadini belgilash"
     },
     "err": {
       "failed": "Javob olinmadi, qayta urinib ko‘ring.",
