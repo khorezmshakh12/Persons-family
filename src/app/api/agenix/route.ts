@@ -66,6 +66,23 @@ How you work:
 
 const line = (o: unknown) => `${JSON.stringify(o)}\n`;
 
+/**
+ * A refused conversation, with its shape (roles, block types, sizes — never
+ * the text) in the log, so a broken turn can be traced (2026-12-11: two
+ * blind 400s in production right after the CEO assistant went live).
+ */
+function refuse(why: string, raw: unknown) {
+  const kind = (b: unknown) => (b && typeof (b as { type?: unknown }).type === 'string' ? (b as { type: string }).type : String(b));
+  const shape = Array.isArray(raw)
+    ? raw.slice(-6).map((m: { role?: unknown; content?: unknown }) => {
+        const c = m?.content;
+        return `${String(m?.role)}:${typeof c === 'string' ? `s${c.length}` : Array.isArray(c) ? `[${c.map(kind).join(',')}]` : typeof c}`;
+      })
+    : typeof raw;
+  console.error('[agenix] refused', why, Array.isArray(raw) ? raw.length : '-', JSON.stringify(shape));
+  return Response.json({ error: 'invalidInput' }, { status: 400 });
+}
+
 export async function POST(req: Request) {
   const { profile } = await getAuthState();
   if (!profile) return Response.json({ error: 'sessionExpired' }, { status: 401 });
@@ -77,7 +94,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'invalidInput' }, { status: 400 });
   }
   const history = cleanHistory(body.messages) as Msg[] | null;
-  if (!history) return Response.json({ error: 'invalidInput' }, { status: 400 });
+  if (!history) return refuse('history', body.messages);
 
   const [settings, level] = await Promise.all([loadAgenixSettings(), agenixLevel(profile)]);
   if (level === 'off') return Response.json({ error: 'aiOff' }, { status: 403 });
@@ -88,10 +105,10 @@ export async function POST(req: Request) {
   const pending = approving && last.role === 'assistant' && Array.isArray(last.content)
     ? (last.content as Anthropic.Beta.BetaContentBlockParam[]).filter((b): b is ToolUse => b.type === 'tool_use')
     : [];
-  if (approving && pending.length === 0) return Response.json({ error: 'invalidInput' }, { status: 400 });
+  if (approving && pending.length === 0) return refuse('noPending', body.messages);
   if (!approving) {
     if (last.role !== 'user' || typeof last.content !== 'string' || last.content.length > MAX_USER_TEXT) {
-      return Response.json({ error: 'invalidInput' }, { status: 400 });
+      return refuse('lastTurn', body.messages);
     }
     const isCeo = heldRoles(profile).includes('ceo');
     const limit = isCeo ? null : settings.dailyLimit;
@@ -255,7 +272,7 @@ export async function POST(req: Request) {
           const msg = await ask(messages, send);
           tokensIn += (msg.usage.input_tokens ?? 0) + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
           tokensOut += msg.usage.output_tokens ?? 0;
-          messages.push({ role: 'assistant', content: msg.content as Anthropic.Beta.BetaContentBlockParam[] });
+          messages.push({ role: 'assistant', content: msg.content.filter(Boolean) as Anthropic.Beta.BetaContentBlockParam[] });
 
           if (msg.stop_reason === 'refusal') {
             send({ t: 'error', code: 'refusal' });
@@ -268,7 +285,9 @@ export async function POST(req: Request) {
             send({ t: 'error', code: 'tooLong' });
             break;
           }
-          if (msg.stop_reason !== 'tool_use' || calls.length === 0) break;
+          // Some providers say end_turn even with a tool call in the answer:
+          // the call decides, so it is never left hanging unanswered.
+          if (calls.length === 0) break;
           if (calls.some((c) => writeNames.has(c.name))) {
             const writes = calls.filter((c) => writeNames.has(c.name));
             const about = await runAsApiPrincipal(principal, () => describeCalls(writes.map((c) => ({ id: c.id, name: c.name, input: (c.input ?? {}) as Record<string, unknown> })))).catch(

@@ -152,6 +152,19 @@ export function Agenix() {
       });
       if (!res.ok || !res.body) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
+        // A conversation the server can't continue must not lock the chat:
+        // start over with just this question (once), instead of failing forever.
+        const q = messages[messages.length - 1];
+        if (j.error === 'invalidInput' && approve === undefined && messages.length > 1 && q?.role === 'user') {
+          const fresh: ApiMsg[] = [q];
+          save(fresh);
+          await run(fresh);
+          return;
+        }
+        if (j.error === 'invalidInput' && approve !== undefined) {
+          // The change it was waiting for can't be found any more: drop it.
+          save(messages.slice(0, -1));
+        }
         setError(j.error ?? 'failed');
         if (approve === undefined) save(messages.slice(0, -1));
         return;

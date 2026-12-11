@@ -99,12 +99,23 @@ export function cleanHistory(raw: unknown): { role: 'user' | 'assistant'; conten
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) return null;
     if (typeof m.content === 'string') {
       if (!m.content.trim() || m.content.length > MAX_USER_TEXT * 4) return null;
-    } else if (!Array.isArray(m.content) || m.content.some((b) => !b || typeof (b as Block).type !== 'string')) {
+    } else if (!Array.isArray(m.content)) {
       return null;
+    } else {
+      // Gaps a provider's stream can leave (null blocks) are dropped, not fatal:
+      // one bad turn must not lock the person out of the chat for good.
+      const blocks = (m.content as unknown[]).filter((b) => b !== null && b !== undefined);
+      if (blocks.some((b) => typeof (b as Block).type !== 'string')) return null;
+      if (blocks.length === 0) {
+        if (m.role === 'user') return null;
+        continue; // an empty answer adds nothing and the API would refuse it
+      }
+      out.push({ role: m.role, content: blocks as Block[] });
+      continue;
     }
     out.push({ role: m.role, content: m.content as string | Block[] });
   }
-  if (out[0]!.role !== 'user') return null;
+  if (!out.length || out[0]!.role !== 'user') return null;
   return out;
 }
 
