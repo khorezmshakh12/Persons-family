@@ -33,6 +33,15 @@ import { loadFinanceSnapshot } from '@/lib/aurora-dashboard';
 import { loadClosePeriod } from '@/lib/acct-close';
 import { loadFinInputs } from '@/lib/strategy-finance-data';
 import { loadBpointGoals } from '@/lib/bpoint-data';
+import {
+  recordPaymentAction, updatePaymentAction, cancelPaymentAction, listPaymentsAction, manualChargeAction, cancelChargeAction,
+  getOpenChargeAction, fixStudentBalanceAction, shiftPayDateAction, pauseBillingAction, updateStudentTermsAction,
+  markPaidElsewhereAction, freezeStudentAction, archiveStudentAction, restoreStudentAction, sendStudentMessageAction, logDebtCallAction,
+} from '@/lib/actions/students';
+import { addStudentNoteAction, getStudentNotesAction } from '@/lib/actions/student-notes';
+import { createLeadAction, moveLeadAction, convertLeadAction, sendLeadMessageAction, archiveLeadAction } from '@/lib/actions/sales';
+import { loadSalesData } from '@/lib/ops-sales';
+import { randomUUID } from 'node:crypto';
 
 /**
  * CEO-only Agenix tools (owner, 2026-12-11): whatever the CEO can do on the
@@ -93,6 +102,15 @@ function money(v: unknown): number {
   return Math.round(n);
 }
 const ENTRY_KINDS = ['adjustment', 'salary', 'advance', 'penalty'] as const;
+const PAY_METHODS = ['cash', 'card', 'click', 'payme', 'uzum', 'transfer', 'other'] as const;
+const dayOr = (v: unknown, def: string | null) => (isDay(str(v, 10)) ? str(v, 10) : def);
+const uuidOr = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(str(v, 60)) ? str(v, 60) : null);
+const sid = (v: unknown) => {
+  const id = uuidOr(v);
+  if (!id) throw new ToolError('studentId expected (get it from list_students / search)');
+  return id;
+};
+const SOM = (v: unknown) => Math.abs(money(v));
 
 export const CEO_TOOLS: CeoTool[] = [
   // ───────────── read ─────────────
@@ -599,6 +617,271 @@ export const CEO_TOOLS: CeoTool[] = [
       if (!['6m', '1y', '3y'].includes(h)) throw new ToolError('horizon: 6m, 1y or 3y');
       return ok(await setBpointAction({ staffId: staffId(a.staffId), horizon: h as '1y', amount: Math.abs(money(a.amount)), note: str(a.note, 500) || undefined }));
     },
+  },
+  // ───────────── Operation HQ (phase 3) — read ─────────────
+  {
+    name: 'student_payments',
+    description: 'Student payments received between two days (method, amount, who entered it), with ids for editing or cancelling.',
+    write: false,
+    input: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD, default today' }, query: { type: 'string', description: 'Optional: student name' } }, required: ['from'] },
+    run: async (a) => {
+      const from = dayOr(a.from, null);
+      if (!from) throw new ToolError('from: YYYY-MM-DD');
+      const r = ok(await listPaymentsAction({ from, to: dayOr(a.to, tashkentDayKey())! }));
+      const q = str(a.query, 100).toLocaleLowerCase('uz');
+      const rows = r.rows ?? [];
+      return q ? rows.filter((x) => x.student.toLocaleLowerCase('uz').includes(q)) : rows;
+    },
+  },
+  {
+    name: 'student_open_charge',
+    description: 'The student\'s current unpaid monthly charge (id, amount, date) — needed to cancel it or to freeze / archive without charging this month.',
+    write: false,
+    input: { type: 'object', properties: { studentId: { type: 'string' } }, required: ['studentId'] },
+    run: async (a) => ok(await getOpenChargeAction(sid(a.studentId))).charge ?? null,
+  },
+  {
+    name: 'student_notes',
+    description: 'Notes written on a student card.',
+    write: false,
+    input: { type: 'object', properties: { studentId: { type: 'string' } }, required: ['studentId'] },
+    run: async (a) => ok(await getStudentNotesAction(sid(a.studentId))).notes ?? [],
+  },
+  {
+    name: 'sales_board',
+    description: 'Sales (Sotuv) board: stages with their ids, groups, courses, staff and lead statistics (lost reasons, sources).',
+    write: false,
+    input: { type: 'object', properties: {} },
+    run: async () => {
+      const d = await loadSalesData();
+      return { stages: d.stages, groups: d.groups, courses: d.courses, staff: d.staff, stats: d.stats, openLeads: d.leads.length };
+    },
+  },
+
+  // ───────────── Operation HQ — write ─────────────
+  {
+    name: 'record_student_payment',
+    description: 'Record a payment from a student (to\'lov qabul qilish): amount, method, day (default today, up to 60 days back). Optionally notify the parents on Telegram.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: {
+        studentId: { type: 'string' }, amount: { type: 'number', description: 'so\'m' }, method: { type: 'string', enum: [...PAY_METHODS] },
+        date: { type: 'string', description: 'YYYY-MM-DD, default today' }, note: { type: 'string' }, notify: { type: 'boolean', description: 'Telegram receipt to parents, default false' },
+      },
+      required: ['studentId', 'amount', 'method'],
+    },
+    run: async (a) => {
+      const method = (PAY_METHODS as readonly string[]).includes(str(a.method)) ? str(a.method) : null;
+      if (!method) throw new ToolError(`method: one of ${PAY_METHODS.join(', ')}`);
+      return ok(await recordPaymentAction({
+        studentId: sid(a.studentId), amount: SOM(a.amount), method: method as 'cash', paidAt: dayOr(a.date, undefined as never) ?? undefined,
+        note: str(a.note, 300), notify: a.notify === true, idem: randomUUID(),
+      }));
+    },
+  },
+  {
+    name: 'edit_student_payment',
+    description: 'Correct a student payment (amount, method, day). A reason is required. Ids from student_payments.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: { paymentId: { type: 'string' }, amount: { type: 'number' }, method: { type: 'string', enum: [...PAY_METHODS] }, date: { type: 'string', description: 'YYYY-MM-DD' }, reason: { type: 'string' } },
+      required: ['paymentId', 'amount', 'method', 'date', 'reason'],
+    },
+    run: async (a) => {
+      const date = dayOr(a.date, null);
+      if (!date) throw new ToolError('date: YYYY-MM-DD');
+      return ok(await updatePaymentAction({ paymentId: str(a.paymentId, 60), amount: SOM(a.amount), method: str(a.method) as 'cash', paidAt: date, reason: str(a.reason, 300) }));
+    },
+  },
+  {
+    name: 'cancel_student_payment',
+    description: 'Cancel (reverse) a student payment, with a reason. The balance goes back. Ids from student_payments.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { paymentId: { type: 'string' }, reason: { type: 'string' } }, required: ['paymentId', 'reason'] },
+    run: async (a) => ok(await cancelPaymentAction({ paymentId: str(a.paymentId, 60), reason: str(a.reason, 300) })),
+  },
+  {
+    name: 'charge_student',
+    description: 'Take a manual charge (yechim) from a student\'s balance with a reason.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, amount: { type: 'number' }, reason: { type: 'string' } }, required: ['studentId', 'amount', 'reason'] },
+    run: async (a) => ok(await manualChargeAction({ studentId: sid(a.studentId), amount: SOM(a.amount), reason: str(a.reason, 200) })),
+  },
+  {
+    name: 'cancel_student_charge',
+    description: 'Cancel a charge (yechimni bekor qilish) fully, or partly with an amount. Charge id from student_open_charge or the student card.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { chargeId: { type: 'string' }, reason: { type: 'string' }, amount: { type: 'number', description: 'Optional: cancel only this much' } }, required: ['chargeId', 'reason'] },
+    run: async (a) => ok(await cancelChargeAction({ chargeId: str(a.chargeId, 60), reason: str(a.reason, 300), amount: a.amount === undefined ? undefined : SOM(a.amount) })),
+  },
+  {
+    name: 'fix_student_balance',
+    description: 'Add to a student\'s balance without a payment (balans tuzatish, e.g. a credit for missed lessons), with a reason.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, amount: { type: 'number' }, reason: { type: 'string' } }, required: ['studentId', 'amount', 'reason'] },
+    run: async (a) => ok(await fixStudentBalanceAction({ studentId: sid(a.studentId), amount: SOM(a.amount), reason: str(a.reason, 200) })),
+  },
+  {
+    name: 'set_student_terms',
+    description: 'Set a student\'s monthly fee (null = follow the group tariff), billing start day, discount % with reason, and 1 or 2 installments.',
+    write: true,
+    money: true,
+    input: {
+      type: 'object',
+      properties: {
+        studentId: { type: 'string' }, fee: { type: 'number', description: 'so\'m per month; omit for the group tariff' }, start: { type: 'string', description: 'YYYY-MM-DD' },
+        discountPct: { type: 'number' }, discountReason: { type: 'string' }, installments: { type: 'number', enum: [1, 2] },
+      },
+      required: ['studentId'],
+    },
+    run: async (a) =>
+      ok(await updateStudentTermsAction({
+        studentId: sid(a.studentId), fee: a.fee === undefined || a.fee === null ? null : SOM(a.fee), start: dayOr(a.start, null),
+        discountPct: num(a.discountPct, 0, 0, 100), discountReason: str(a.discountReason, 200), installments: Number(a.installments) === 2 ? 2 : 1,
+      })),
+  },
+  {
+    name: 'shift_pay_day',
+    description: 'Move a student\'s pay day to a new date (the next charge is taken on it). Optionally give back this period\'s charge if they did not come.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, reason: { type: 'string' }, cancelChargeId: { type: 'string' } }, required: ['studentId', 'date', 'reason'] },
+    run: async (a) => {
+      const date = dayOr(a.date, null);
+      if (!date) throw new ToolError('date: YYYY-MM-DD');
+      return ok(await shiftPayDateAction({ studentId: sid(a.studentId), date, reason: str(a.reason, 200), cancelChargeId: uuidOr(a.cancelChargeId) }));
+    },
+  },
+  {
+    name: 'pause_billing',
+    description: 'Stop charging a student until a day (or until reactivated), keeping the minus as it is. Reason required.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, until: { type: 'string', description: 'YYYY-MM-DD or omit' }, reason: { type: 'string' } }, required: ['studentId', 'reason'] },
+    run: async (a) => ok(await pauseBillingAction({ studentId: sid(a.studentId), until: dayOr(a.until, null), reason: str(a.reason, 200) })),
+  },
+  {
+    name: 'freeze_student',
+    description: 'Freeze a student (muzlatish) until a day or indefinitely; optionally give back this month\'s charge.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, until: { type: 'string', description: 'YYYY-MM-DD or omit' }, cancelChargeId: { type: 'string' } }, required: ['studentId'] },
+    run: async (a) => ok(await freezeStudentAction({ studentId: sid(a.studentId), until: dayOr(a.until, null), cancelChargeId: uuidOr(a.cancelChargeId) })),
+  },
+  {
+    name: 'archive_student',
+    description: 'Archive a student who left (reason required); optionally give back this month\'s charge. Reversible with restore_student.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, reason: { type: 'string' }, note: { type: 'string' }, cancelChargeId: { type: 'string' } }, required: ['studentId', 'reason'] },
+    run: async (a) => ok(await archiveStudentAction({ studentId: sid(a.studentId), reason: str(a.reason, 120), note: str(a.note, 500), cancelChargeId: uuidOr(a.cancelChargeId) })),
+  },
+  {
+    name: 'restore_student',
+    description: 'Bring an archived student back to active.',
+    write: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' } }, required: ['studentId'] },
+    run: async (a) => ok(await restoreStudentAction(sid(a.studentId))),
+  },
+  {
+    name: 'mark_paid_elsewhere',
+    description: 'Mark students as paid in another system (Faol qilish), with the source name and optionally a fee.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { studentIds: { type: 'array', items: { type: 'string' } }, source: { type: 'string' }, note: { type: 'string' }, fee: { type: 'number' } }, required: ['studentIds', 'source'] },
+    run: async (a) => {
+      const ids = (Array.isArray(a.studentIds) ? a.studentIds : []).map(sid);
+      if (!ids.length) throw new ToolError('studentIds: at least one');
+      return ok(await markPaidElsewhereAction({ studentIds: ids, source: str(a.source, 60), note: str(a.note, 300), fee: a.fee === undefined ? null : SOM(a.fee) }));
+    },
+  },
+  {
+    name: 'message_parents',
+    description: 'Send a Telegram message to a student\'s linked parents through the CRM bot.',
+    write: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, title: { type: 'string' }, body: { type: 'string' } }, required: ['studentId', 'body'] },
+    run: async (a) => ok(await sendStudentMessageAction({ studentId: sid(a.studentId), templateId: null, title: str(a.title, 120), body: str(a.body, 3000) })),
+  },
+  {
+    name: 'log_debt_call',
+    description: 'Log a call to a debtor: result (promised / no_answer / refused / other), promised day, note.',
+    write: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, result: { type: 'string', enum: ['promised', 'no_answer', 'refused', 'other'] }, promisedDate: { type: 'string' }, note: { type: 'string' } }, required: ['studentId', 'result'] },
+    run: async (a) => {
+      const r = ['promised', 'no_answer', 'refused', 'other'].includes(str(a.result)) ? str(a.result) : 'other';
+      return ok(await logDebtCallAction({ studentId: sid(a.studentId), result: r as 'other', promisedDate: dayOr(a.promisedDate, null), note: str(a.note, 500) }));
+    },
+  },
+  {
+    name: 'add_student_note',
+    description: 'Write a note on a student card; with remindAt it comes back on the dashboard that day.',
+    write: true,
+    input: { type: 'object', properties: { studentId: { type: 'string' }, body: { type: 'string' }, remindAt: { type: 'string', description: 'YYYY-MM-DD, optional' } }, required: ['studentId', 'body'] },
+    run: async (a) => ok(await addStudentNoteAction({ studentId: sid(a.studentId), body: str(a.body, 2000), remindAt: dayOr(a.remindAt, null) })),
+  },
+  {
+    name: 'create_lead',
+    description: 'Add a sales lead (name, phone, source; optional course, age, group, level, preferred days/time). A phone already on an open lead is reported instead of duplicated.',
+    write: true,
+    input: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' }, phone: { type: 'string' }, source: { type: 'string', enum: ['insta', 'ref', 'walk', 'call', 'site', 'other'] },
+        course: { type: 'string' }, age: { type: 'number' }, groupId: { type: 'string' }, level: { type: 'string' },
+        prefDays: { type: 'string', enum: ['odd', 'even', 'daily', 'weekend', ''] }, prefTime: { type: 'string', description: 'HH:mm' },
+      },
+      required: ['name', 'phone', 'source'],
+    },
+    run: async (a) => {
+      const src = ['insta', 'ref', 'walk', 'call', 'site', 'other'].includes(str(a.source)) ? str(a.source) : 'other';
+      const r = ok(await createLeadAction({
+        name: str(a.name, 120), phone: str(a.phone, 30), source: src as 'other', course: str(a.course, 120), age: a.age ? num(a.age, 0, 1, 99) : null,
+        groupId: uuidOr(a.groupId), level: str(a.level, 40), prefDays: (['odd', 'even', 'daily', 'weekend'].includes(str(a.prefDays)) ? str(a.prefDays) : '') as '',
+        prefTime: /^\d{2}:\d{2}$/.test(str(a.prefTime, 5)) ? str(a.prefTime, 5) : '',
+      }));
+      return r.dup ? { duplicate: r.dup, note: 'Not added: this phone is already on an open lead.' } : r;
+    },
+  },
+  {
+    name: 'move_lead',
+    description: 'Move a lead to another stage of the sales board (stage ids from sales_board). The lost stage needs a reason.',
+    write: true,
+    input: { type: 'object', properties: { leadId: { type: 'string' }, stageId: { type: 'string', description: 'Stage id; empty = back to Telegram (bot leads only)' }, lostReason: { type: 'string' } }, required: ['leadId'] },
+    run: async (a) => ok(await moveLeadAction({ id: str(a.leadId, 60), sectionId: uuidOr(a.stageId), lostReason: str(a.lostReason, 120) })),
+  },
+  {
+    name: 'convert_lead',
+    description: 'Turn a lead into a student (O\'quvchi qilish) with a monthly fee and start day.',
+    write: true,
+    money: true,
+    input: { type: 'object', properties: { leadId: { type: 'string' }, fee: { type: 'number', description: 'so\'m per month' }, start: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['leadId', 'fee', 'start'] },
+    run: async (a) => {
+      const start = dayOr(a.start, null);
+      if (!start) throw new ToolError('start: YYYY-MM-DD');
+      return ok(await convertLeadAction({ id: str(a.leadId, 60), fee: SOM(a.fee), start }));
+    },
+  },
+  {
+    name: 'message_lead',
+    description: 'Send a Telegram message to a lead linked to the CRM bot.',
+    write: true,
+    input: { type: 'object', properties: { leadId: { type: 'string' }, body: { type: 'string' } }, required: ['leadId', 'body'] },
+    run: async (a) => ok(await sendLeadMessageAction({ leadId: str(a.leadId, 60), body: str(a.body, 3000) })),
+  },
+  {
+    name: 'archive_lead',
+    description: 'Archive a lead (it can be restored from the archive on the site).',
+    write: true,
+    input: { type: 'object', properties: { leadId: { type: 'string' } }, required: ['leadId'] },
+    run: async (a) => ok(await archiveLeadAction(str(a.leadId, 60))),
   },
 ];
 

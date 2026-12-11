@@ -19,9 +19,10 @@ export const som = (n: number) => `${Math.round(n).toString().replace(/\B(?=(\d{
 const PLAIN = [
   'title', 'text', 'body', 'content', 'description', 'reason', 'note', 'status', 'decision', 'deadline', 'period', 'month',
   'day', 'time', 'endDay', 'hireDate', 'probationUntil', 'done', 'approve', 'priority', 'audience', 'pinned', 'mustAck',
-  'pctBad', 'pctGood', 'pctGreat', 'horizon', 'kind', 'method', 'date', 'grade', 'category', 'comment',
+  'pctBad', 'pctGood', 'pctGreat', 'horizon', 'kind', 'method', 'date', 'start', 'until', 'discountPct', 'discountReason', 'installments', 'source', 'result', 'promisedDate', 'remindAt', 'name', 'phone', 'course', 'lostReason', 'notify', 'grade', 'category', 'comment',
 ];
 const MONEY = ['amount', 'sum', 'fee', 'price'];
+
 
 export async function describeCalls(calls: Call[]): Promise<Record<string, Line[]>> {
   const people = new Set<string>();
@@ -31,18 +32,27 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
   const advances = new Set<string>();
   const reimb = new Set<string>();
   const entries = new Set<string>();
+  const students = new Set<string>();
+  const payments = new Set<string>();
+  const charges = new Set<string>();
+  const leads = new Set<string>();
   for (const c of calls) {
     for (const k of ['staffId', 'userId', 'assigneeId']) if (isUuid(c.input[k])) people.add(c.input[k] as string);
     if (isUuid(c.input.taskId)) tasks.add(c.input.taskId as string);
     if (isUuid(c.input.planId)) plans.add(c.input.planId as string);
     if (isUuid(c.input.entryId)) entries.add(c.input.entryId as string);
+    if (isUuid(c.input.studentId)) students.add(c.input.studentId as string);
+    if (Array.isArray(c.input.studentIds)) for (const x of c.input.studentIds) if (isUuid(x)) students.add(x);
+    if (isUuid(c.input.paymentId)) payments.add(c.input.paymentId as string);
+    for (const k of ['chargeId', 'cancelChargeId']) if (isUuid(c.input[k])) charges.add(c.input[k] as string);
+    if (isUuid(c.input.leadId)) leads.add(c.input.leadId as string);
     if (isUuid(c.input.requestId)) (c.name === 'decide_advance' ? advances : c.name === 'decide_reimbursement' ? reimb : leaves).add(c.input.requestId as string);
   }
   type R = { id: string; n: string }[];
   const ids = (s: Set<string>) => [...s];
   const q = (set: Set<string>, run: (ids: string[]) => Promise<R>) => (set.size ? run(ids(set)).catch(() => [] as R) : Promise.resolve([] as R));
   const who = `trim(p.first_name || ' ' || p.last_name)`;
-  const [p, t, k, l, adv, rb, en] = await Promise.all([
+  const [p, t, k, l, adv, rb, en, st, pay, ch, ld] = await Promise.all([
     q(people, (x) => sql<R>`select id, trim(first_name || ' ' || last_name) as n from profiles where id in ${sql(x)}`),
     q(tasks, (x) => sql<R>`select id, title as n from tasks where id in ${sql(x)}`),
     q(plans, (x) => sql<R>`select k.id, ${sql.unsafe(who)} || ' · ' || to_char(k.month, 'YYYY-MM') as n from kpi_plans k join profiles p on p.id = k.user_id where k.id in ${sql(x)}`),
@@ -50,10 +60,14 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
     q(advances, (x) => sql<R>`select r.id, ${sql.unsafe(who)} || ' · ' || r.amount::bigint::text as n from advance_requests r join profiles p on p.id = r.staff_id where r.id in ${sql(x)}`),
     q(reimb, (x) => sql<R>`select r.id, ${sql.unsafe(who)} || ' · ' || r.title || ' · ' || r.amount::bigint::text as n from reimbursements r join profiles p on p.id = r.staff_id where r.id in ${sql(x)}`),
     q(entries, (x) => sql<R>`select e.id, ${sql.unsafe(who)} || ' · ' || e.title || ' · ' || e.amount::bigint::text || ' · ' || to_char(e.period, 'YYYY-MM') as n from finance_entries e join profiles p on p.id = e.staff_id where e.id in ${sql(x)}`),
+    q(students, (x) => sql<R>`select id, full_name as n from crm_students where id in ${sql(x)}`),
+    q(payments, (x) => sql<R>`select y.id, coalesce(s.full_name, '?') || ' · ' || y.amount::bigint::text || ' · ' || y.paid_at::text as n from crm_payments y left join crm_students s on s.id = y.student_id where y.id in ${sql(x)}`),
+    q(charges, (x) => sql<R>`select id, amount::bigint::text || ' · ' || due_date::text as n from crm_charges where id in ${sql(x)}`),
+    q(leads, (x) => sql<R>`select id, coalesce(name, '') || ' · ' || coalesce(phone, '') as n from crm_leads where id in ${sql(x)}`),
   ]);
   // Sums inside the resolved text get thousand separators.
   const pretty = (rows: R) => rows.map((r) => ({ id: r.id, n: r.n.replace(/(^|· )(-?\d{4,})(?= ·|$)/g, (_m, a: string, d: string) => `${a}${som(Number(d))}`) }));
-  const nameOf = new Map([...p, ...t, ...k, ...l, ...pretty(adv), ...pretty(rb), ...pretty(en)].map((r) => [r.id, r.n]));
+  const nameOf = new Map([...p, ...t, ...k, ...l, ...pretty(adv), ...pretty(rb), ...pretty(en), ...st, ...pretty(pay), ...pretty(ch), ...ld].map((r) => [r.id, r.n]));
 
   const out: Record<string, Line[]> = {};
   for (const c of calls) {
@@ -64,6 +78,11 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
     if (isUuid(c.input.planId)) lines.push(['plan', nameOf.get(c.input.planId) ?? '?']);
     if (isUuid(c.input.requestId)) lines.push(['request', nameOf.get(c.input.requestId) ?? '?']);
     if (isUuid(c.input.entryId)) lines.push(['entry', nameOf.get(c.input.entryId) ?? '?']);
+    if (isUuid(c.input.studentId)) lines.push(['student', nameOf.get(c.input.studentId) ?? '?']);
+    if (Array.isArray(c.input.studentIds)) lines.push(['students', c.input.studentIds.map((x) => (isUuid(x) ? nameOf.get(x) ?? '?' : '?')).join(', ')]);
+    if (isUuid(c.input.paymentId)) lines.push(['payment', nameOf.get(c.input.paymentId) ?? '?']);
+    for (const k of ['chargeId', 'cancelChargeId']) if (isUuid(c.input[k])) lines.push(['charge', nameOf.get(c.input[k] as string) ?? '?']);
+    if (isUuid(c.input.leadId)) lines.push(['lead', nameOf.get(c.input.leadId) ?? '?']);
     if (c.name === 'pay_all_remaining') {
       // What «pay everyone» will actually pay right now.
       const m = typeof c.input.month === 'string' && /^\d{4}-\d{2}/.test(c.input.month) ? `${c.input.month.slice(0, 7)}-01` : null;
@@ -73,7 +92,7 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
       }
     }
     if (typeof c.input.delta === 'number') lines.push(['stars', `${c.input.delta > 0 ? '+' : ''}${c.input.delta}`]);
-    for (const m of MONEY) if (typeof c.input[m] === 'number') lines.push(['amount', som(c.input[m] as number)]);
+    for (const m of MONEY) if (typeof c.input[m] === 'number') lines.push([m === 'fee' ? 'fee' : 'amount', som(c.input[m] as number)]);
     for (const f of PLAIN) {
       const v = c.input[f];
       if (v === undefined || v === null || v === '') continue;
