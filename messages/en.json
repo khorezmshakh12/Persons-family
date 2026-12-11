@@ -2178,7 +2178,7 @@
     "search": "Search staff…",
     "you": "you",
     "primary": "primary",
-    "primaryHint": "The primary position is changed in Staff",
+    "primaryHint": "Primary position. If another one is held, removing it with ✕ makes the next one primary",
     "add": "Add position",
     "remove": "Remove “{role}”",
     "added": "“{role}” added",
@@ -2190,8 +2190,11 @@
       "notFound": "Staff member not found",
       "invalidInput": "Invalid input",
       "sessionExpired": "Session expired — sign in again",
-      "saveFailed": "Couldn't save, try again"
-    }
+      "saveFailed": "Couldn't save, try again",
+      "onlyRole": "This is the only position: add another one first"
+    },
+    "confirmPrimary": "Remove «{role}» from {name}? «{next}» becomes the primary position and they will sign in again.",
+    "primaryRemoved": "«{role}» removed — the primary position is now «{next}»"
   },
   "monthTop3": {
     "eyebrow": "Stars of the month",

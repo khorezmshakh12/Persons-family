@@ -2178,7 +2178,7 @@
     "search": "Xodimni qidirish…",
     "you": "siz",
     "primary": "asosiy",
-    "primaryHint": "Asosiy lavozim «Xodimlar» bo'limida o'zgartiriladi",
+    "primaryHint": "Asosiy lavozim. Boshqa lavozimi bo'lsa, ✕ bilan olib tashlansa keyingisi asosiy bo'ladi",
     "add": "Lavozim qo'shish",
     "remove": "«{role}» ni olib tashlash",
     "added": "«{role}» qo'shildi",
@@ -2190,8 +2190,11 @@
       "notFound": "Xodim topilmadi",
       "invalidInput": "Noto'g'ri ma'lumot",
       "sessionExpired": "Sessiya tugagan — qayta kiring",
-      "saveFailed": "Saqlab bo'lmadi, qayta urinib ko'ring"
-    }
+      "saveFailed": "Saqlab bo'lmadi, qayta urinib ko'ring",
+      "onlyRole": "Bu yagona lavozim: avval boshqa lavozim qo'shing"
+    },
+    "confirmPrimary": "{name}dan «{role}» lavozimi olib tashlansinmi? Asosiy lavozim «{next}» bo'ladi va u saytga qayta kiradi.",
+    "primaryRemoved": "«{role}» olib tashlandi — asosiy lavozim endi «{next}»"
   },
   "monthTop3": {
     "eyebrow": "Oy yulduzlari",
