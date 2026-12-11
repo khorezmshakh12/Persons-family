@@ -21,8 +21,13 @@ type Call = { id: string; name: string; input: Record<string, unknown> };
 type View = { role: 'user' | 'assistant'; text: string };
 
 const STORE = 'agenix:v1';
+/** What the server said about each pending change (names, sums) — by call id. */
+const ABOUT = 'agenix:about';
+type About = Record<string, { money?: boolean; lines?: [string, string][] }>;
 const ENDPOINT = '/staff/api/agenix';
 const SUGGESTIONS = ['tasks', 'checklist', 'goals', 'find'] as const;
+/** The CEO's assistant does the CEO's work (owner, 2026-12-11). */
+const CEO_SUGGESTIONS = ['ceoToday', 'ceoPayroll', 'ceoDebtors', 'ceoStars'] as const;
 /** Fields of a change worth showing in the confirm card (ids are noise). */
 const SHOWN = ['title', 'text', 'body', 'description', 'status', 'deadline', 'period', 'done', 'priority'];
 
@@ -40,6 +45,15 @@ function toView(history: ApiMsg[]): View[] {
     else out.push({ role: 'assistant', text });
   }
   return out;
+}
+
+function loadAbout(): About {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(ABOUT) ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
 }
 
 function load(): ApiMsg[] {
@@ -69,6 +83,7 @@ export function Agenix() {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<AgenixStatus | null>(null);
   const [history, setHistory] = useState<ApiMsg[]>([]);
+  const [about, setAbout] = useState<About>({});
   const [live, setLive] = useState('');
   const [tool, setTool] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,6 +115,7 @@ export function Agenix() {
     if (!loaded.current) {
       loaded.current = true;
       setHistory(load());
+      setAbout(loadAbout());
       refreshStatus();
     }
     setOpen((o) => !o);
@@ -152,7 +168,10 @@ export function Agenix() {
           const raw = buf.slice(0, nl);
           buf = buf.slice(nl + 1);
           if (!raw) continue;
-          const ev = JSON.parse(raw) as { t: string; v?: string; name?: string; code?: string; messages?: ApiMsg[] };
+          const ev = JSON.parse(raw) as {
+            t: string; v?: string; name?: string; code?: string; messages?: ApiMsg[];
+            calls?: { id: string; money?: boolean; lines?: [string, string][] }[];
+          };
           if (ev.t === 'text') {
             setTool(null);
             setLive((s) => s + (ev.v ?? ''));
@@ -160,7 +179,17 @@ export function Agenix() {
             setLive((s) => (s ? `${s}\n\n` : s));
             setTool(ev.name ?? null);
           } else if (ev.t === 'error') setError(ev.code ?? 'failed');
-          else if (ev.t === 'done' && ev.messages) finalHistory = ev.messages;
+          else if (ev.t === 'confirm' && ev.calls) {
+            // Only the cards waiting now are worth keeping.
+            const next: About = {};
+            for (const c of ev.calls) next[c.id] = { money: c.money, lines: c.lines };
+            setAbout(next);
+            try {
+              sessionStorage.setItem(ABOUT, JSON.stringify(next));
+            } catch {
+              /* in memory is enough */
+            }
+          } else if (ev.t === 'done' && ev.messages) finalHistory = ev.messages;
         }
       }
     } catch {
@@ -234,7 +263,7 @@ export function Agenix() {
                   </span>
                   <div className="flex flex-col gap-1.5">
                     <p className="text-lg font-bold tracking-tight">{t('hello')}</p>
-                    <p className="text-sm text-au-muted">{blocked ? (status?.isCeo ? t('notConfiguredCeo') : t('notConfigured')) : t('intro')}</p>
+                    <p className="text-sm text-au-muted">{blocked ? (status?.isCeo ? t('notConfiguredCeo') : t('notConfigured')) : status?.isCeo ? t('introCeo') : t('intro')}</p>
                   </div>
                   {blocked && status?.isCeo && (
                     <Link href="/settings?s=ai" onClick={() => setOpen(false)} className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black px-3.5 py-2 text-sm font-semibold text-white">
@@ -244,7 +273,7 @@ export function Agenix() {
                   )}
                   {!blocked && (
                     <div className="flex flex-wrap gap-2">
-                      {SUGGESTIONS.map((s) => (
+                      {(status?.isCeo ? CEO_SUGGESTIONS : SUGGESTIONS).map((s) => (
                         <button key={s} type="button" onClick={() => send(t(`suggest.${s}`))} className="rounded-full border border-au-line bg-au-card px-3 py-1.5 text-[13px] font-medium text-au-ink transition hover:border-[var(--agenix-green)] hover:bg-au-card-2">
                           {t(`suggest.${s}`)}
                         </button>
@@ -293,9 +322,21 @@ export function Agenix() {
                   <p className="text-sm font-semibold">{t('confirmTitle')}</p>
                   <ul className="flex flex-col gap-2">
                     {confirm.map((c) => (
-                      <li key={c.id} className="rounded-xl bg-au-card-2 px-3 py-2 text-[13px]">
-                        <p className="font-semibold">{t.has(`actions.${c.name}`) ? t(`actions.${c.name}`) : c.name}</p>
-                        {Object.entries(c.input)
+                      <li
+                        key={c.id}
+                        className={`rounded-xl px-3 py-2 text-[13px] ${about[c.id]?.money ? 'border border-au-accent bg-au-accent-soft' : 'bg-au-card-2'}`}
+                      >
+                        <p className="font-semibold">
+                          {about[c.id]?.money ? `${t('money')} · ` : ''}
+                          {t.has(`actions.${c.name}`) ? t(`actions.${c.name}`) : c.name}
+                        </p>
+                        {about[c.id]?.lines?.length
+                          ? about[c.id]!.lines!.map(([k, v], i) => (
+                              <p key={`${k}${i}`} className="text-au-muted">
+                                <span className="text-au-ink">{t.has(`fields.${k}`) ? t(`fields.${k}`) : k}:</span> {v}
+                              </p>
+                            ))
+                          : Object.entries(c.input)
                           .filter(([k, v]) => SHOWN.includes(k) && v !== '' && v !== null && v !== undefined)
                           .map(([k, v]) => (
                             <p key={k} className="text-au-muted">

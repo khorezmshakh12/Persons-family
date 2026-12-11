@@ -53,7 +53,8 @@ test('tool list: read tools never write, no money / delete / raw-SQL tools', () 
     assert.ok(!/delete|remove|pay|charge|balance|salary|finance_entry|sql|query_db|exec/.test(b.name), `${b.name} must not be a tool`);
     if (/^(list_|get_|search|whoami|my_|team_|ops_|staff_|company_)/.test(b.name)) assert.equal(b.write, false, `${b.name} is a read tool`);
   }
-  assert.ok(tools.includes("TOOLS.filter((t) => level === 'edit' || !t.write)"), 'read keys must not see write tools');
+  assert.ok(tools.includes("all.filter((t) => level === 'edit' || !t.write)"), 'read keys must not see write tools');
+  assert.ok(tools.includes('const all = opts.ceo ? [...TOOLS, ...(CEO_TOOLS as Tool[])] : TOOLS;'), 'CEO tools only on request');
 });
 
 test('API requests act as the key owner through getAuthState, never via cookie', () => {
