@@ -150,3 +150,22 @@ test('CEO changes are confirmed with readable names and sums', () => {
   assert.ok(blocks.length >= 20, `parsed ${blocks.length} CEO tools`);
   for (const m of blocks) assert.ok(!/sql|query_db|exec|code|setting|role/.test(m[1]!), `${m[1]} must not be a tool`);
 });
+
+test('a broken turn never locks the chat (2026-12-11: 400s in production)', () => {
+  // null blocks a provider's stream can leave are dropped, not fatal
+  assert.deepEqual(
+    cleanHistory([{ role: 'user', content: 'a' }, { role: 'assistant', content: [null, { type: 'text', text: 'b' }] }, { role: 'user', content: 'c' }]),
+    [{ role: 'user', content: 'a' }, { role: 'assistant', content: [{ type: 'text', text: 'b' }] }, { role: 'user', content: 'c' }],
+  );
+  // an empty answer is skipped
+  assert.deepEqual(
+    cleanHistory([{ role: 'user', content: 'a' }, { role: 'assistant', content: [] }, { role: 'user', content: 'c' }]),
+    [{ role: 'user', content: 'a' }, { role: 'user', content: 'c' }],
+  );
+  assert.equal(cleanHistory([{ role: 'assistant', content: [] }]), null);
+  const route = readFileSync('src/app/api/agenix/route.ts', 'utf8');
+  assert.match(route, /refuse\('history'/, 'refused conversations are logged with their shape');
+  assert.match(route, /if \(calls\.length === 0\) break;/, 'a tool call decides, not the stop reason');
+  const ui = readFileSync('src/components/agenix/agenix.tsx', 'utf8');
+  assert.match(ui, /j\.error === 'invalidInput' && approve === undefined/, 'the chat starts over instead of failing forever');
+});
