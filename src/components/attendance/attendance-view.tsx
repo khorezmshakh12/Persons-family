@@ -59,7 +59,7 @@ function useAt() {
   const t = useTranslations('att');
   const ts = useTranslations('att.st');
   const to = useTranslations('att.opt');
-  const td = useTranslations('att.dept');
+  const td = useTranslations('att.depts');
   const locale = useLocale();
   const dayFmt = locale === 'uz' ? null : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' });
   return {

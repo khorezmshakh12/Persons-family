@@ -113,6 +113,8 @@ export async function generateMetadata({
       locale,
     },
     robots: { index: true, follow: true },
+    // Chrome's own translate bar too (see translate="no" on <html>).
+    other: { google: 'notranslate' },
     // Drop the Google Search Console verification token into
     // NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION (an env var on the Cloud Run
     // service) — no code change needed to activate it once the request is
@@ -139,8 +141,12 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   return (
+    // translate="no": the site has its own uz/en/ru. Browser page translation
+    // rewrites text nodes under React and breaks the next update
+    // ("insertBefore … not a child", React #310 on /tasks, 2026-12-10).
     <html
       lang={locale}
+      translate="no"
       className={`${inter.variable} ${geistMono.variable} ${instrumentSerif.variable} ${themeFontVars} h-full antialiased`}
       suppressHydrationWarning
     >

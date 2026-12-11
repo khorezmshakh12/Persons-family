@@ -32,7 +32,7 @@ function useCal() {
   const td = useTranslations('tc.dow');
   const te = useTranslations('tl.ev');
   const ta = useTranslations('tc.auto');
-  const tk = useTranslations('lh.kind');
+  const tk = useTranslations('lh.kinds');
   const locale = useLocale();
   const KINDS: Record<string, 'vacation' | 'sick' | 'day_off' | 'remote'> = { 'Ta’til': 'vacation', Kasallik: 'sick', 'Bir kunlik ruxsat': 'day_off', 'Masofadan ish': 'remote' };
   /** Server-built titles (birthdays, leave, deadlines) are Uzbek; re-word them. */

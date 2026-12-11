@@ -4572,6 +4572,14 @@
       "absent": "🔴 Kelmadi (Yo‘q)"
     },
     "dept": "Bo‘lim",
+    "depts": {
+      "top": "Rahbariyat",
+      "acad": "Akademik",
+      "com": "Tijorat",
+      "ops": "Operatsiya",
+      "fin": "Moliya",
+      "hr": "HR"
+    },
     "saveFail": "Saqlab bo‘lmadi — qayta urinib ko‘ring",
     "timeSaved": "{n}: {f} vaqti ({v}) saqlandi",
     "fIn": "kelish",
@@ -4876,6 +4884,12 @@
   },
   "lh": {
     "kind": "Turi",
+    "kinds": {
+      "vacation": "Ta’til",
+      "sick": "Kasallik",
+      "day_off": "Bir kunlik ruxsat",
+      "remote": "Masofadan ish"
+    },
     "st": {
       "pending": "Kutilmoqda",
       "approved": "Tasdiqlangan",
