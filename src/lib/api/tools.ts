@@ -16,6 +16,7 @@ import { loadOpsStats, withoutMoney } from '@/lib/ops-stats';
 import { loadChecklist } from '@/lib/checklist-data';
 import { loadTeamChecklistStats } from '@/lib/checklist-stats';
 import { ToolError, toDeadline } from '@/lib/api/core';
+import { CEO_TOOLS } from '@/lib/api/ceo-tools';
 
 export { ToolError };
 
@@ -25,7 +26,8 @@ export { ToolError };
  * either calls the same Server Action the page uses — which checks the
  * person's permissions itself — or loads data behind the same check the page
  * does. `write` tools are offered only to 'edit' keys. Money-moving and
- * deleting actions are deliberately not tools.
+ * deleting actions are not tools here; the CEO's assistant gets them from
+ * ceo-tools.ts.
  */
 type Json = Record<string, unknown>;
 type Ctx = { profile: Profile };
@@ -378,19 +380,29 @@ const TOOLS: Tool[] = [
   },
 ];
 
-/** The tools a key of this level may see and call. */
-export function toolsFor(level: 'read' | 'edit'): Tool[] {
-  return TOOLS.filter((t) => level === 'edit' || !t.write);
+/**
+ * The tools a key of this level may see and call. `ceo` adds the CEO-only
+ * tools (lib/api/ceo-tools.ts) — set ONLY by the in-site assistant (Agenix)
+ * for a person who holds the CEO role; external API keys never get them.
+ */
+export function toolsFor(level: 'read' | 'edit', opts: { ceo?: boolean } = {}): Tool[] {
+  const all = opts.ceo ? [...TOOLS, ...(CEO_TOOLS as Tool[])] : TOOLS;
+  return all.filter((t) => level === 'edit' || !t.write);
 }
 
 export const TOOL_NAMES = TOOLS.map((t) => t.name);
+const CEO_NAMES = new Set(CEO_TOOLS.map((t) => t.name));
+/** Tools whose confirmation card must stand out: they move money. */
+export const MONEY_TOOLS = new Set(CEO_TOOLS.filter((t) => t.money).map((t) => t.name));
 
 /** Runs one tool for the current API principal (caller has set it). */
-export async function runTool(level: 'read' | 'edit', toolName: string, args: Json): Promise<unknown> {
-  const tool = toolsFor(level).find((t) => t.name === toolName);
-  if (!tool) throw new ToolError(TOOL_NAMES.includes(toolName) ? 'forbidden: this key is read-only' : `unknown tool: ${toolName}`);
+export async function runTool(level: 'read' | 'edit', toolName: string, args: Json, opts: { ceo?: boolean } = {}): Promise<unknown> {
+  const tool = toolsFor(level, opts).find((t) => t.name === toolName);
+  if (!tool) throw new ToolError(TOOL_NAMES.includes(toolName) || CEO_NAMES.has(toolName) ? 'forbidden: not allowed for this person' : `unknown tool: ${toolName}`);
   const { profile } = await getAuthState();
   if (!profile) throw new ToolError('forbidden');
+  // Second lock: a CEO tool runs only while the acting role really is CEO.
+  if (CEO_NAMES.has(toolName) && profile.role !== 'ceo') throw new ToolError('forbidden: CEO only');
   try {
     return await tool.run(args ?? {}, { profile });
   } catch (e) {

@@ -2,7 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { cookies } from 'next/headers';
 import { getAuthState, ACTIVE_ROLE_COOKIE } from '@/lib/auth/session';
 import { runAsApiPrincipal } from '@/lib/api/principal';
-import { runTool, toolsFor } from '@/lib/api/tools';
+import { runTool, toolsFor, MONEY_TOOLS } from '@/lib/api/tools';
+import { describeCalls } from '@/lib/agenix/describe';
 import { ToolError } from '@/lib/api/core';
 import { cleanHistory, MAX_STEPS, MAX_USER_TEXT, overLimit, toolText } from '@/lib/agenix/core';
 import { addTokens, agenixClient, agenixLevel, auditAgenix, heldRoles, isAnthropicDirect, loadAgenixSettings, takeMessage } from '@/lib/agenix/server';
@@ -36,7 +37,12 @@ const noEffort = new Set<string>();
 /** Longest silence allowed from the provider while it answers. */
 const IDLE_MS = 45_000;
 
-function system(p: { name: string; role: string; level: string; today: string }) {
+const CEO_RULES = `You work for the CEO, so you can do everything the CEO can do on the site: give or take stars (ball), warnings, approve or reject tasks, review KPI plans, decide leave, post news, HR, finance and the rest — through the CEO tools.
+- Look things up first (ids, current state, amounts) and act on the exact record. If the request is ambiguous (two people with the same name, unclear month or amount), ask one short question instead of guessing.
+- Money: say the exact amount (so'm), the person and the month before the change. Never round or invent a figure.
+- Every change is shown to the CEO as a card and runs only after they press «Tasdiqlash». One change per card when amounts are involved.`;
+
+function system(p: { name: string; role: string; level: string; today: string; ceo: boolean }) {
   return [
     {
       type: 'text' as const,
@@ -45,7 +51,7 @@ You help staff find information on the site and, when allowed, make changes they
 
 How you work:
 - Get facts only from the tools. Never invent names, numbers, dates or statuses. If a tool says "forbidden", tell the person that this part of the site is not open to their role — do not try to get around it.
-- You only reach site data through these tools. You cannot change code, settings, roles, salaries or payments, and you cannot delete anything. If asked, say so plainly and point to the page where a person can do it.
+- You only reach site data through these tools. You cannot change code, settings or roles.${p.ceo ? '' : ' You cannot change salaries or payments, and you cannot delete anything.'} If asked for something no tool does, say so plainly and point to the page where a person can do it.
 - Before a change (creating a task, changing a status, commenting, ticking a checklist…), say in one sentence what you are about to do, then call the tool. The site asks the person to confirm; if they decline, accept it.
 - Reply in the language the person writes in (usually Uzbek, Latin script); keep it short and practical. Use short lists for several items. Money in so'm with spaces between thousands.
 - Dates and times are Asia/Tashkent.`,
@@ -53,7 +59,7 @@ How you work:
     },
     {
       type: 'text' as const,
-      text: `The person you are talking to: ${p.name}, position "${p.role}". AI level: ${p.level === 'edit' ? 'may read and make changes' : 'read-only (no changes)'}. Today is ${p.today}.`,
+      text: `${p.ceo ? `${CEO_RULES}\n\n` : ''}The person you are talking to: ${p.name}, position "${p.role}". AI level: ${p.level === 'edit' ? 'may read and make changes' : 'read-only (no changes)'}. Today is ${p.today}.`,
     },
   ];
 }
@@ -93,9 +99,13 @@ export async function POST(req: Request) {
     if (!(await takeMessage(profile.id, limit))) return Response.json({ error: 'limit' }, { status: 429 });
   }
 
-  const activeRole = (await cookies()).get(ACTIVE_ROLE_COOKIE)?.value;
+  // A person who holds the CEO role gets the CEO's assistant, whatever role
+  // they have switched to in the browser (owner, 2026-12-11: Agenix can do
+  // all the CEO can — only for the CEO). Everyone else: their active role.
+  const ceo = heldRoles(profile).includes('ceo') && level === 'edit';
+  const activeRole = ceo ? 'ceo' : (await cookies()).get(ACTIVE_ROLE_COOKIE)?.value;
   const principal = { uid: profile.id, keyId: 'agenix', level, issuedAt: Math.floor(Date.now() / 1000), activeRole } as const;
-  const tools = toolsFor(level);
+  const tools = toolsFor(level, { ceo });
   const writeNames = new Set(tools.filter((t) => t.write).map((t) => t.name));
   const apiTools: Anthropic.Beta.BetaToolUnion[] = tools.map((t) => ({
     name: t.name,
@@ -115,9 +125,10 @@ export async function POST(req: Request) {
         : { output_config: { effort: 'low' } };
   const sys = system({
     name: `${profile.first_name} ${profile.last_name}`.trim(),
-    role: profile.role,
+    role: ceo ? 'ceo' : profile.role,
     level,
     today: tashkentDayKey(),
+    ceo,
   });
 
   async function runCalls(calls: ToolUse[], allowWrites: boolean, send: (o: unknown) => void) {
@@ -131,7 +142,7 @@ export async function POST(req: Request) {
       }
       send({ t: 'tool', name: call.name });
       try {
-        const data = await runAsApiPrincipal(principal, () => runTool(level as 'read' | 'edit', call.name, args));
+        const data = await runAsApiPrincipal(principal, () => runTool(level as 'read' | 'edit', call.name, args, { ceo }));
         results.push({ type: 'tool_result', tool_use_id: call.id, content: toolText(data) });
         await auditAgenix(profile!.id, call.name, args, true);
       } catch (e) {
@@ -259,7 +270,9 @@ export async function POST(req: Request) {
           }
           if (msg.stop_reason !== 'tool_use' || calls.length === 0) break;
           if (calls.some((c) => writeNames.has(c.name))) {
-            send({ t: 'confirm', calls: calls.filter((c) => writeNames.has(c.name)).map((c) => ({ id: c.id, name: c.name, input: c.input })) });
+            const writes = calls.filter((c) => writeNames.has(c.name));
+            const about = await runAsApiPrincipal(principal, () => describeCalls(writes.map((c) => ({ id: c.id, name: c.name, input: (c.input ?? {}) as Record<string, unknown> }))));
+            send({ t: 'confirm', calls: writes.map((c) => ({ id: c.id, name: c.name, input: c.input, money: MONEY_TOOLS.has(c.name), lines: about[c.id] ?? [] })) });
             break;
           }
           messages.push({ role: 'user', content: await runCalls(calls, false, send) });

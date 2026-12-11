@@ -70,7 +70,7 @@ const route = readFileSync('src/app/api/agenix/route.ts', 'utf8');
 test('Agenix runs tools as the signed-in person, within their AI level', () => {
   assert.ok(route.includes('await getAuthState()'), 'signed-in person only');
   assert.ok(route.includes("if (level === 'off')"), 'AI off = no Agenix');
-  assert.ok(route.includes('toolsFor(level)'), 'read level never sees write tools');
+  assert.ok(route.includes('toolsFor(level, { ceo })'), 'read level never sees write tools');
   assert.ok(route.includes('runAsApiPrincipal(principal'), 'tools run as the person');
   assert.ok(route.includes('uid: profile.id'), 'principal is the signed-in person');
 });
@@ -130,4 +130,23 @@ test('Agenix never hangs: call timeout, silence watchdog, heartbeat, fast effort
   assert.ok(route.includes('s.abort()') && route.includes('IDLE_MS'), 'silent provider is aborted and asked again');
   assert.ok(route.includes("send({ t: 'ping' })"), 'heartbeat keeps the connection alive');
   assert.ok(route.includes("{ output_config: { effort: 'low' } }"), 'resellers get low effort too');
+});
+
+test('CEO tools: only for a person holding the CEO role, never for API keys', () => {
+  assert.ok(route.includes("const ceo = heldRoles(profile).includes('ceo') && level === 'edit'"), 'CEO only');
+  assert.ok(route.includes("runTool(level as 'read' | 'edit', call.name, args, { ceo })"));
+  const tools = readFileSync('src/lib/api/tools.ts', 'utf8');
+  assert.ok(tools.includes("if (CEO_NAMES.has(toolName) && profile.role !== 'ceo') throw new ToolError('forbidden: CEO only')"), 'second lock at run time');
+  for (const f of ['src/app/api/mcp/route.ts', 'src/app/api/v1/tools/route.ts']) {
+    assert.ok(!readFileSync(f, 'utf8').includes('ceo:'), `${f} must not ask for CEO tools`);
+  }
+  assert.ok(readFileSync('src/lib/api/handle.ts', 'utf8').includes('runTool(key.level, tool, args)'), 'API keys run without CEO tools');
+});
+
+test('CEO changes are confirmed with readable names and sums', () => {
+  assert.ok(route.includes('describeCalls('), 'confirm card resolves ids to names');
+  const ceo = readFileSync('src/lib/api/ceo-tools.ts', 'utf8');
+  const blocks = [...ceo.matchAll(/name: '([a-z_]+)',\s*\n\s*description:[\s\S]*?write: (true|false)/g)];
+  assert.ok(blocks.length >= 20, `parsed ${blocks.length} CEO tools`);
+  for (const m of blocks) assert.ok(!/sql|query_db|exec|code|setting|role/.test(m[1]!), `${m[1]} must not be a tool`);
 });
