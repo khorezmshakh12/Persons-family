@@ -97,7 +97,7 @@ const DEPTS: Department[] = ['top', 'acad', 'com', 'ops', 'fin', 'hr'];
 /** Labels, relative times and dates in the viewer's language. */
 function useSc() {
   const t = useTranslations('sc');
-  const td = useTranslations('att.dept');
+  const td = useTranslations('att.depts');
   const ts = useTranslations('sc.sec');
   const ta = useTranslations('sc.au');
   const locale = useLocale();

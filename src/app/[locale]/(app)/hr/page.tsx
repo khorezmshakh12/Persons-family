@@ -82,7 +82,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
 
   const tStaff = await getTranslations('staff');
   const tp = await getTranslations('pg.hr');
-  const tDept = await getTranslations('att.dept');
+  const tDept = await getTranslations('att.depts');
   const DEPT_LABEL = Object.fromEntries(DEPTS.map((d) => [d, d === 'hr' ? 'HR' : tDept(d)])) as Record<Department, string>;
   const roleLabels = Object.fromEntries(ROLES.map((r) => [r, roleLabel(tStaff, r)]));
   const native = tab === 'people' || tab === 'org' || tab === 'onboarding' || tab === 'analytics';

@@ -236,14 +236,15 @@ export const CAP_ROLES: Record<Capability, readonly Role[]> = {
   'kpi.review': ['ceo'],
   'accounting.edit': ['ceo'],
   'operations.edit': SECTION_ROLES.operations,
-  // Balansni tuzatish — CEO, COO, Office Manager (owner, 2026-10-31).
-  'operations.balanceFix': ['ceo', 'coo', 'office_manager'],
+  // Balansni tuzatish — CEO, COO, Office Manager (owner, 2026-10-31);
+  // Sales manager ham, Office Manager kabi (owner, 2026-12-11).
+  'operations.balanceFix': ['ceo', 'coo', 'office_manager', 'sales_manager'],
   // Yechimni bekor qilish: 60 kundan eskisini faqat CEO (owner, 2026-11-20).
   'operations.chargeCancelOld': ['ceo'],
   // Statistika (owner, 2026-11-19): student and lead figures for Operation HQ
-  // staff (not the Sales manager); money figures CEO only — Section access
-  // opens either per role or person.
-  'operations.stats': SECTION_ROLES.operations.filter((r) => r !== 'sales_manager'),
+  // staff (Sales manager too since 2026-12-11); money figures CEO only —
+  // Section access opens either per role or person.
+  'operations.stats': SECTION_ROLES.operations,
   'operations.statsMoney': ['ceo'],
   // Checklist shablonlarini (rol x cadence) boshqarish — CEO va COO.
   'checklist.manage': ['ceo', 'coo'],
@@ -352,12 +353,14 @@ export const CAP_SECTION: Partial<Record<Capability, SectionKey>> = {
 };
 
 /**
- * Operation HQ money figures (collected, payments, kassa, statistics). The
- * Sales manager works the students and leads but sees only each student's
- * monthly fee and debt (owner, 2026-10-31).
+ * Operation HQ money lines (payments, kassa, a student's charges). Everyone
+ * who works in Operation HQ — the Sales manager too, with the same full
+ * student and lead rights as the Office Manager (owner, 2026-12-11; it was
+ * fee-and-debt only since 2026-10-31). Company revenue figures stay
+ * 'operations.statsMoney' (CEO).
  */
 export function canSeeOpsMoney(p: { role: string | null | undefined; section_overrides?: Record<string, boolean> | null } | null | undefined): boolean {
-  return !!p && p.role !== 'sales_manager' && canSeeFor(p, 'operations');
+  return canSeeFor(p, 'operations');
 }
 
 export function canFor(

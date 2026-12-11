@@ -35,7 +35,7 @@ const ERR: Record<string, string> = {
 /** Leave / hiring labels in the viewer's language. */
 function useLh() {
   const t = useTranslations('lh');
-  const tk = useTranslations('lh.kind');
+  const tk = useTranslations('lh.kinds');
   const ts = useTranslations('lh.st');
   return {
     t,

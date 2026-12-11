@@ -4572,6 +4572,14 @@
       "absent": "🔴 Absent"
     },
     "dept": "Department",
+    "depts": {
+      "top": "Leadership",
+      "acad": "Academic",
+      "com": "Commercial",
+      "ops": "Operations",
+      "fin": "Finance",
+      "hr": "HR"
+    },
     "saveFail": "Couldn't save — try again",
     "timeSaved": "{n}: {f} time ({v}) saved",
     "fIn": "arrival",
@@ -4876,6 +4884,12 @@
   },
   "lh": {
     "kind": "Type",
+    "kinds": {
+      "vacation": "Vacation",
+      "sick": "Sick leave",
+      "day_off": "Day off",
+      "remote": "Remote work"
+    },
     "st": {
       "pending": "Pending",
       "approved": "Approved",
