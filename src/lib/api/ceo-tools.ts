@@ -5,7 +5,7 @@ import { tashkentDayKey, tashkentMonthKey, tashkentWeekKey } from '@/lib/time';
 import { ToolError, toDeadline } from '@/lib/api/core';
 import { awardStarsAction, getStarLedgerAction } from '@/lib/actions/stars';
 import { issueWarningAction, assignPunishmentAction } from '@/lib/actions/warnings';
-import { approveTaskAction, rejectTaskAction, getVisibleTasksAction, assignTaskAction, stopTaskRecurrenceAction } from '@/lib/actions/tasks';
+import { approveTaskAction, rejectTaskAction, getVisibleTasksAction, assignTaskAction, stopTaskRecurrenceAction, updateTaskAction, deleteTaskAction } from '@/lib/actions/tasks';
 import { reviewKpiPlanAction, gradeKpiPlanAction } from '@/lib/actions/kpi-plan';
 import { decideLeaveAction } from '@/lib/actions/hr-leave';
 import { saveNewsAction, saveEventAction } from '@/lib/actions/team-life';
@@ -979,6 +979,52 @@ export const CEO_TOOLS: CeoTool[] = [
     write: true,
     input: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'] },
     run: async (a) => ok(await stopTaskRecurrenceAction(str(a.taskId, 60))),
+  },
+  {
+    // Owner 2026-12-11: «muddatini o'zgartirishga harakat qildi, bo'lmadi».
+    // Same Server Action as the task drawer's «Tahrirlash»: only the fields
+    // passed change, the rest are kept from the task as it is now.
+    name: 'edit_task',
+    description: 'Change a task the CEO gave: move the deadline (muddat), rename it, change the description, give it to someone else, change the star reward / penalty or the proof-file rule. Pass only what changes. Task ids from list_tasks. For several tasks call it once per task.',
+    write: true,
+    input: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string' },
+        deadline: { type: 'string', description: 'new deadline, YYYY-MM-DD (18:00) or YYYY-MM-DDTHH:mm, Tashkent' },
+        title: { type: 'string' }, description: { type: 'string' }, assigneeId: { type: 'string' },
+        starReward: { type: 'number' }, starPenalty: { type: 'number' }, requiresProof: { type: 'boolean' },
+      },
+      required: ['taskId'],
+    },
+    run: async (a, { profile }) => {
+      const id = uuidOr(a.taskId);
+      if (!id) throw new ToolError('taskId expected (get it from list_tasks)');
+      const [t] = await sql<{ title: string; description: string | null; assigned_to: string; assigned_by: string; deadline: Date | string; requires_proof: boolean; by_name: string | null }[]>`
+        select t.title, t.description, t.assigned_to, t.assigned_by, t.deadline, t.requires_proof,
+               trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) as by_name
+        from tasks t left join profiles p on p.id = t.assigned_by where t.id = ${id}`;
+      if (!t) throw new ToolError('task not found');
+      // The site's own rule (updateTaskAction): only whoever gave the task edits it.
+      if (t.assigned_by !== profile.id) throw new ToolError(`only the person who gave this task can edit it — it was given by ${t.by_name || 'someone else'}`);
+      return ok(await updateTaskAction({} as Parameters<typeof updateTaskAction>[0], form({
+        id,
+        title: a.title !== undefined && str(a.title, 200) ? str(a.title, 200) : t.title,
+        description: a.description !== undefined ? str(a.description) : (t.description ?? ''),
+        assignedTo: a.assigneeId !== undefined ? staffId(a.assigneeId) : t.assigned_to,
+        deadline: a.deadline !== undefined ? toDeadline(str(a.deadline, 40)) : new Date(t.deadline).toISOString(),
+        starReward: a.starReward !== undefined ? String(num(a.starReward, 0, 0, 100000)) : undefined,
+        starPenalty: a.starPenalty !== undefined ? String(num(a.starPenalty, 0, 0, 100000)) : undefined,
+        requiresProof: String(a.requiresProof !== undefined ? a.requiresProof === true : t.requires_proof),
+      })));
+    },
+  },
+  {
+    name: 'delete_task',
+    description: 'Delete a task the CEO gave (the person is told on Telegram). Cannot be undone — prefer edit_task when the task only needs a new deadline or text.',
+    write: true,
+    input: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'] },
+    run: async (a) => ok(await deleteTaskAction(form({ id: str(a.taskId, 60) }))),
   },
   {
     name: 'move_issue',

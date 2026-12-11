@@ -75,6 +75,14 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
   ]);
   // Sums inside the resolved text get thousand separators.
   const pretty = (rows: R) => rows.map((r) => ({ id: r.id, n: r.n.replace(/(^|· )(-?\d{4,})(?= ·|$)/g, (_m, a: string, d: string) => `${a}${som(Number(d))}`) }));
+  // edit_task: the card shows the old deadline next to the new one.
+  const moved = calls.filter((c) => c.name === 'edit_task' && isUuid(c.input.taskId) && typeof c.input.deadline === 'string').map((c) => c.input.taskId as string);
+  const oldDeadline = new Map(
+    (moved.length
+      ? await sql<R>`select id, to_char(deadline at time zone 'Asia/Tashkent', 'YYYY-MM-DD HH24:MI') as n from tasks where id in ${sql(moved)}`.catch(() => [] as R)
+      : []
+    ).map((r) => [r.id, r.n]),
+  );
   const nameOf = new Map([...p, ...t, ...k, ...l, ...pretty(adv), ...pretty(rb), ...pretty(en), ...st, ...pretty(pay), ...pretty(ch), ...ld, ...is, ...od, ...rp].map((r) => [r.id, r.n]));
 
   const out: Record<string, Line[]> = {};
@@ -107,6 +115,10 @@ export async function describeCalls(calls: Call[]): Promise<Record<string, Line[
     for (const f of PLAIN) {
       const v = c.input[f];
       if (v === undefined || v === null || v === '') continue;
+      if (f === 'deadline' && c.name === 'edit_task' && oldDeadline.has(c.input.taskId as string)) {
+        lines.push([f, `${oldDeadline.get(c.input.taskId as string)} → ${String(v).replace('T', ' ').slice(0, 16)}`]);
+        continue;
+      }
       lines.push([f, typeof v === 'boolean' ? (v ? '✓' : '✗') : String(v).slice(0, 400)]);
     }
     out[c.id] = lines;

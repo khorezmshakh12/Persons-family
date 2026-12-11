@@ -73,3 +73,24 @@ test('only the CEO sets levels; turning someone off revokes their keys', () => {
   assert.ok(fn.includes("if (!m.isCeo) return { error: 'forbidden' }"));
   assert.ok(fn.includes("if (level === 'off') await tx`update api_keys set revoked_at"));
 });
+
+test('Agenix CEO can do every task action the CEO has on the site (owner 2026-12-11)', () => {
+  const ceo = readFileSync(new URL('../src/lib/api/ceo-tools.ts', import.meta.url), 'utf8');
+  const tasks = readFileSync(new URL('../src/lib/actions/tasks.ts', import.meta.url), 'utf8');
+  // Every CEO-side task action on the site has a tool behind it.
+  const wired: Record<string, string> = {
+    assignTaskAction: 'assign_task_full', updateTaskAction: 'edit_task', deleteTaskAction: 'delete_task',
+    approveTaskAction: 'approve_task', rejectTaskAction: 'reject_task', stopTaskRecurrenceAction: 'stop_task_repeat',
+  };
+  for (const [action, tool] of Object.entries(wired)) {
+    assert.ok(tasks.includes(`export async function ${action}(`), `${action} still exists`);
+    assert.ok(ceo.includes(`name: '${tool}'`) && ceo.includes(`${action}(`), `${tool} calls ${action}`);
+  }
+  // Changing or deleting a task is a write: it always goes through the confirm card.
+  for (const tool of ['edit_task', 'delete_task']) {
+    const at = ceo.indexOf(`name: '${tool}'`);
+    assert.ok(/write: true/.test(ceo.slice(at, at + 600)), `${tool} is a write tool`);
+  }
+  // Fields not passed are kept from the task as it is now (a deadline move never wipes the text or the person).
+  assert.ok(ceo.includes("a.deadline !== undefined ? toDeadline(") && ceo.includes(': t.assigned_to') && ceo.includes("(t.description ?? '')"), 'edit_task keeps untouched fields');
+});
