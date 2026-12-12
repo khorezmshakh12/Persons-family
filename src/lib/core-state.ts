@@ -5,8 +5,10 @@ import { askTypeSafe } from '@/lib/typesafe';
 import { addDaysToKey, tashkentDayKey, tashkentMidnight, tashkentMonthKey } from '@/lib/time';
 import { SOURCE_META, type Source } from '@/lib/intake';
 import type { Profile } from '@/lib/auth/session';
-import { can, canSeeFor, ROLE_DEPT as PERMISSION_DEPT, type SectionKey } from '@/lib/permissions';
-import { defaultBosses, redactForViewer } from '@/lib/core-access';
+import { can, ROLE_DEPT as PERMISSION_DEPT } from '@/lib/permissions';
+import { coreViewsFor, defaultBosses, redactForViewer, type CoreView } from '@/lib/core-access';
+
+export { CORE_VIEWS, type CoreView } from '@/lib/core-access';
 
 // Bridge between the Core v2 page (src/core/core.html, run unmodified) and
 // the real site. Core keeps all of its data in one object `S`; here we:
@@ -395,35 +397,11 @@ async function syncTasks(next: CoreTask[], prev: CoreTask[], taskPr: Record<stri
   return { errors, taskPr };
 }
 
-/** Core's page ids, in its own nav order (ALL_V in core.html). */
-export const CORE_VIEWS = ['home', 'tasks', 'inbox', 'sales', 'hr', 'ops', 'strategy', 'report', 'settings'] as const;
-export type CoreView = (typeof CORE_VIEWS)[number];
-
-/** The site section each Core page lives under — Core pages follow the
- * same SECTION_ROLES as the rest of the site. */
-const VIEW_SECTION: Record<CoreView, SectionKey> = {
-  home: 'dashboard',
-  tasks: 'tasks',
-  inbox: 'coreInbox',
-  sales: 'sales',
-  hr: 'hr',
-  ops: 'operations',
-  strategy: 'strategy',
-  report: 'report',
-  settings: 'platform',
-};
-
-/** Which Core pages this person may open: their role's sections
- * (lib/permissions.ts), narrowed — never widened — by a per-person access
- * list the CEO sets inside Core. Evaluated on the server so the sidebar,
- * the page guards and /api/core/* all agree. */
+/** Which Core pages this person may open — see coreViewsFor (lib/core-access.ts).
+ * Evaluated on the server so the sidebar, the page guards and /api/core/*
+ * all agree. Async for its callers; reads no Core data any more. */
 export async function coreViews(me: Profile): Promise<CoreView[]> {
-  const byRole = CORE_VIEWS.filter((v) => canSeeFor(me, VIEW_SECTION[v]));
-  if (me.role === 'ceo') return byRole;
-  const shared = await readShared();
-  const keys = (shared.keys as Record<string, string>) ?? {};
-  const acl = (shared.acl as Record<string, string[]> | undefined)?.[keys[me.id] ?? ''];
-  return acl ? byRole.filter((v) => acl.includes(v)) : byRole;
+  return coreViewsFor(me);
 }
 
 export const CORE_CHANNELS: Record<string, string> = { ig: 'Instagram', meta: 'Meta Ads', tg: 'Telegram', gg: 'Google', ref: 'Tavsiya', off: 'Offline' };

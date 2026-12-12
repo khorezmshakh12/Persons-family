@@ -26,7 +26,7 @@ import {
 } from '../src/lib/permissions';
 import { navItemsForRole } from '../src/lib/nav';
 import { allowedTaskAssigneeRoles } from '../src/lib/task-roles';
-import { defaultBosses, redactForViewer } from '../src/lib/core-access';
+import { coreViewsFor, defaultBosses, redactForViewer } from '../src/lib/core-access';
 
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -307,4 +307,34 @@ test('every role has a label in uz / en / ru', () => {
     const roles = JSON.parse(read(`messages/${lang}.json`)).staff.roles as Record<string, string>;
     for (const role of ROLES) assert.ok(roles[role]?.trim(), `${lang}: staff.roles.${role}`);
   }
+});
+
+// --- HR is open to everyone (2026-12-12) -----------------------------------
+// A stale per-person list from the removed Core v2 editor (core_state.acl)
+// cut HR down to Roadmap/Ta'til for some staff, e.g. the Office Manager,
+// with no way to see or undo it. HR visibility now comes only from
+// SECTION_ROLES + Platform › Section access.
+
+test('HR (full hub) is open to every role with no overrides', () => {
+  for (const role of ROLES) {
+    assert.ok(coreViewsFor({ role }).includes('hr'), `${role}: HR hidden`);
+    assert.ok(coreViewsFor({ role, section_overrides: {} }).includes('hr'), `${role}: HR hidden with empty overrides`);
+  }
+});
+
+test('HR follows Platform › Section access only (role or person override)', () => {
+  assert.ok(!coreViewsFor({ role: 'office_manager', section_overrides: { hr: false } }).includes('hr'));
+  assert.ok(coreViewsFor({ role: 'office_manager', section_overrides: { hr: true } }).includes('hr'));
+  // A closed unrelated section must not take HR with it.
+  assert.ok(coreViewsFor({ role: 'office_manager', section_overrides: { operations: false, finance: false } }).includes('hr'));
+  // The CEO is never narrowed.
+  assert.ok(coreViewsFor({ role: 'ceo', section_overrides: { hr: false } }).includes('hr'));
+});
+
+test('coreViews never reads the legacy Core per-person ACL', () => {
+  for (const f of ['src/lib/core-state.ts', 'src/lib/core-access.ts']) {
+    const src = read(f);
+    assert.ok(!/\.acl\)?\??\.?\[/.test(src) && !/shared\.acl/.test(src), `${f}: reads core_state.acl again`);
+  }
+  assert.ok(/coreViews\(profile\)\)\.includes\('hr'\)/.test(read('src/app/[locale]/(app)/hr/page.tsx')), 'HR page must gate on coreViews');
 });

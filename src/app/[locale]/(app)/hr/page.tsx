@@ -68,8 +68,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         { k: 'leave', n: 'leave' },
         ...(hiring ? [{ k: 'hiring' as const, n: 'hiring' }] : []),
       ];
-  // Core's per-person ACL can hide HR; Roadmap · Mind map stays open to
-  // everyone (owner, 2026-11-16) and so does asking for leave.
+  // Platform › Section access (per role / per person) can close HR; Roadmap ·
+  // Mind map stays open to everyone (owner, 2026-11-16) and so does asking
+  // for leave. The old Core v2 ACL no longer narrows it (2026-12-12).
   const hrOpen = !!profile && (await coreViews(profile)).includes('hr');
   const tabs = allTabs
     .filter((t) => t.k !== 'attendance' || marksAttendance)
