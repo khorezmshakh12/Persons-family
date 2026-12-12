@@ -130,9 +130,9 @@ export const NAV_ITEMS: NavItem[] = [
   // SECTION_ROLES, the CEO's per-person ACL in Core can narrow them — passed
   // in as `coreViews`, see coreViews() in lib/core-state.ts. (Inbox removed
   // by the owner 2026-10-05; /inbox now redirects to the Dashboard.)
-  // HR is listed for everyone: when Core's ACL hides HR for a person, the
-  // page shows them only Rivojlanish + Roadmap · Mind map (owner, 2026-11-18:
-  // Roadmap lives inside HR only, open to all).
+  // HR is listed for everyone: when Section access closes HR for a person,
+  // the page shows them only Rivojlanish + Roadmap · Mind map (owner,
+  // 2026-11-18: Roadmap lives inside HR only, open to all).
   { key: 'hr', href: '/hr' },
   { key: 'report', href: '/report' },
   { key: 'platform', href: '/platform', core: 'settings' },

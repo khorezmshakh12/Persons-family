@@ -1,4 +1,4 @@
-import { can, canSee, MANAGES, type Role } from '@/lib/permissions';
+import { can, canSee, canSeeFor, MANAGES, type Role, type SectionKey } from '@/lib/permissions';
 
 // Pure helpers behind Core's per-viewer data boundary (lib/core-state.ts).
 // No DB access here, so tests/permissions.test.ts can run them against
@@ -58,4 +58,39 @@ export function defaultBosses(
     out[p.id] = managers[0]?.id ?? ceoId;
   }
   return out;
+}
+
+/** Core's page ids, in its own nav order (ALL_V in core.html). */
+export const CORE_VIEWS = ['home', 'tasks', 'inbox', 'sales', 'hr', 'ops', 'strategy', 'report', 'settings'] as const;
+export type CoreView = (typeof CORE_VIEWS)[number];
+
+/** The site section each Core page lives under — Core pages follow the
+ * same SECTION_ROLES as the rest of the site. */
+const VIEW_SECTION: Record<CoreView, SectionKey> = {
+  home: 'dashboard',
+  tasks: 'tasks',
+  inbox: 'coreInbox',
+  sales: 'sales',
+  hr: 'hr',
+  ops: 'operations',
+  strategy: 'strategy',
+  report: 'report',
+  settings: 'platform',
+};
+
+/**
+ * The Core pages a person may open: their (active) role's sections plus
+ * Platform › Section access overrides (per role and per person) — the one
+ * live access model, visible and undoable in Platform.
+ *
+ * The old Core v2 per-person list (`core_state.data.acl`, Core › Sozlamalar
+ * › Ruxsatlar) is deliberately NOT read: its editor was removed with Core,
+ * so a stale entry silently cut HR down to Roadmap/Rivojlanish/Ta'til for
+ * some staff (e.g. the Office Manager) with no way to see or undo it
+ * (owner, 2026-12-12). The data itself is left in core_state.
+ */
+export function coreViewsFor(
+  me: { role: string | null | undefined; section_overrides?: Record<string, boolean> | null },
+): CoreView[] {
+  return CORE_VIEWS.filter((v) => canSeeFor(me, VIEW_SECTION[v]));
 }
