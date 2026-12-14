@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { dmy, som, useOpsMeta, when } from './ops-students-meta';
 import { StudentCardDrawer } from './ops-student-card';
 import { BillingSettingsModal, LogModal, PaidElsewhereModal, TemplatesModal } from './ops-student-admin';
+import { ReminderQueue } from './ops-reminder-queue';
 
 type Filter = 'active' | 'inactive' | 'debt' | 'frozen' | 'risk' | 'notg' | 'archive';
 const FILTERS: [Filter, string][] = [
@@ -183,6 +184,8 @@ export function OpsStudents({ data }: { data: OpsData }) {
           </ul>
         )}
       </div>
+
+      <ReminderQueue data={data} onOpen={openCard} />
 
       {data.money && (
       <div className="sx-grid">
