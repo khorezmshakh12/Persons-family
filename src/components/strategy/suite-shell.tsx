@@ -309,7 +309,7 @@ export function SuiteShell({
           <i />
         </div>
         <span key={bar} className={cn('sx-topbar', bar > 0 && 'go')} aria-hidden />
-        <nav className="sx-secbar lite mx-4 sm:mx-7" aria-label={t('navAria')}>
+        <nav className="sx-secbar lite mx-4 sm:mx-7" aria-label={ts(section)}>
           <span className="flex-1" />
           <button className="ibtn" onClick={() => window.print()} title={t('pdfTitle')} aria-label={t('pdf')}>
             <FileDown className="size-4" />
@@ -469,7 +469,14 @@ export function SuiteTabs({
   const [ink, setInk] = useState<React.CSSProperties>({});
   useEffect(() => {
     const on = ref.current?.querySelector<HTMLButtonElement>(`button[data-v="${value}"]`);
-    if (on) setInk({ transform: `translateX(${on.offsetLeft}px)`, width: on.offsetWidth });
+    if (on) {
+      setInk({ transform: `translateX(${on.offsetLeft}px)`, width: on.offsetWidth });
+      // Keep the active tab in view when the row scrolls (narrow screens).
+      const row = ref.current!;
+      if (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth) {
+        row.scrollTo({ left: Math.max(0, on.offsetLeft - 24), behavior: 'smooth' });
+      }
+    }
   }, [value]);
   return (
     <div className="sx-tabs" ref={ref}>

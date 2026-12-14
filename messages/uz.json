@@ -3230,7 +3230,9 @@
       "nStudents": "{n} o‘quvchi",
       "lostReasons": "Rad etish sabablari",
       "last90": "oxirgi 90 kun",
-      "noLost": "Rad etgan lid yo‘q"
+      "noLost": "Rad etgan lid yo‘q",
+      "cohort": "{total} lid: {won} o‘quvchi · {lost} rad · {open} ochiq",
+      "stale": "{n} tasi 7 kundan ortiq qotgan"
     },
     "sa": {
       "added": "Lid qo‘shildi — birinchi bosqichda eng tepada",

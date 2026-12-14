@@ -10,7 +10,7 @@ import { playSound, toast } from './suite-shell';
 import type { OpsData } from './operations-workspace';
 import { useTranslations } from 'next-intl';
 import { tsDate, useOpsMeta } from './ops-students-meta';
-import { GROUP_TONE, LOST_REASONS, TELEGRAM_COL, columnOf, daysInStage, firstOpenStage, isOpenLead, isWaiting, useSalesMeta } from './ops-sales-meta';
+import { GROUP_TONE, LOST_REASONS, TELEGRAM_COL, columnOf, daysInStage, firstOpenStage, isOpenLead, isWaiting, salesConversion, useSalesMeta } from './ops-sales-meta';
 import { LeadDrawer } from './ops-lead-card';
 import { CallList, GroupBuilder } from './ops-sales-views';
 import { AddLeadModal, ArchiveModal, GroupsModal, StagesModal } from './ops-sales-admin';
@@ -98,8 +98,7 @@ export function OpsSales({ data, openId, onOpenChange }: { data: OpsData; openId
   const newToday = leads.filter((l) => now - tsDate(l.createdAt).getTime() < 86_400_000).length;
   const waiting = leads.filter((l) => isWaiting(l, now));
   const trialsToday = leads.filter((l) => l.trialDate === today && !l.studentId).length;
-  const won = leads.filter((l) => l.studentId).length;
-  const lost = leads.filter((l) => l.lostReason).length;
+  const conv = salesConversion(leads, now);
   const tgWeek = leads.filter((l) => l.source === 'telegram' && now - tsDate(l.createdAt).getTime() < 7 * 86_400_000).length;
 
   return (
@@ -122,9 +121,10 @@ export function OpsSales({ data, openId, onOpenChange }: { data: OpsData; openId
         </div>
         <div className="sx-card sx-stat s3">
           <div className="l">{t('conversion')}</div>
-          <div className="v">{won + lost ? Math.round((won / (won + lost)) * 100) : 0}%</div>
+          <div className="v">{conv.pct}%</div>
           <div className="d">
-            {t('wonLost', { won, lost })}
+            {t('cohort', { total: conv.total, won: conv.won, lost: conv.lost, open: conv.open })}
+            {conv.stale > 0 && <span className="text-au-bad"> · {t('stale', { n: conv.stale })}</span>}
           </div>
         </div>
       </div>
