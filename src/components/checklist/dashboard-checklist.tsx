@@ -17,12 +17,15 @@ export function DashboardChecklist({
   items,
   total,
   noLessonToday,
+  offDay,
   href,
 }: {
   items: Item[];
   total: number;
   doneCount: number;
   noLessonToday?: boolean;
+  /** Day off: null on a work day, else the CEO's note ('' for a weekly day off). */
+  offDay?: string | null;
   href: string;
 }): JSX.Element {
   const [ticks, setTicks] = useState<Record<string, boolean>>(() =>
@@ -56,14 +59,19 @@ export function DashboardChecklist({
           <h2 className="text-base font-bold text-au-ink">{tc('today')}</h2>
           <p className="text-xs text-au-muted">{tc('roleTasks')}</p>
         </div>
-        {!noLessonToday && total > 0 && (
+        {offDay == null && !noLessonToday && total > 0 && (
           <span className="shrink-0 text-xs font-semibold tabular-nums text-au-muted">
             {done}/{total}
           </span>
         )}
       </div>
 
-      {noLessonToday ? (
+      {offDay != null ? (
+        <p className="text-sm text-au-muted">
+          {tc('dayOff')}
+          {offDay ? <span className="mt-0.5 block text-xs text-au-faint">{offDay}</span> : null}
+        </p>
+      ) : noLessonToday ? (
         <p className="text-sm text-au-muted">{tc('noLesson')}</p>
       ) : total === 0 ? (
         <p className="text-sm text-au-muted">{tc('notFound')}</p>

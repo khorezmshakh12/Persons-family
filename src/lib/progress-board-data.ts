@@ -3,6 +3,7 @@ import { sql } from '@/lib/db/client';
 import { addDaysToKey, tashkentDayKey, tashkentMonthKey } from '@/lib/time';
 import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
 import { loadChecklist } from '@/lib/checklist-data';
+import { dayOffTester, loadWorkCalendar } from '@/lib/work-calendar';
 import { W_SHORT, type BoardDay, type BoardGoal, type GoalScope, type ProgressBoardData } from '@/lib/progress-board';
 
 const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
@@ -18,7 +19,8 @@ function lastDayOfMonth(ym: string): string {
 /**
  * One person's month for the checklist + goals boards: their role's daily
  * checklist with every tick this month (and this week), and every goal open
- * or finished in that time. Off days are Sundays, and for teachers every day
+ * or finished in that time. Off days are the work calendar's days off (Sunday
+ * by default, plus CEO-set dates), and for teachers every day
  * without a lesson — the same rule the checklist and its report use.
  */
 export async function loadProgressBoard(userId: string, role: string): Promise<ProgressBoardData> {
@@ -30,7 +32,7 @@ export async function loadProgressBoard(userId: string, role: string): Promise<P
   const from = weekStart < monthStart ? weekStart : monthStart;
   const teacher = isTeacherRole(role);
 
-  const [current, ticks, sched, goals] = await Promise.all([
+  const [current, ticks, sched, goals, calendar] = await Promise.all([
     loadChecklist(userId, role),
     sql<{ template_id: string; period_key: string }[]>`
       select k.template_id, k.period_key from checklist_template_ticks k
@@ -53,13 +55,15 @@ export async function loadProgressBoard(userId: string, role: string): Promise<P
         and (not done or coalesce(done_at, created_at) >= ${from}::date - interval '1 day')
       order by created_at desc
       limit 300`.catch(() => []),
+    loadWorkCalendar(from, monthEnd),
   ]);
+  const isOff = dayOffTester(calendar);
 
   const parities = new Set(sched.map((r) => r.schedule_type));
   const day = (key: string): BoardDay => {
     const dow = new Date(`${key}T00:00:00Z`).getUTCDay();
     const p = weekdayParity(key);
-    return { key, n: Number(key.slice(8, 10)), w: W_SHORT[dow], off: dow === 0 || (teacher && !(p && parities.has(p))) };
+    return { key, n: Number(key.slice(8, 10)), w: W_SHORT[dow], off: isOff(key) || (teacher && !(p && parities.has(p))) };
   };
   const days: BoardDay[] = [];
   for (let k = monthStart; k <= monthEnd; k = addDaysToKey(k, 1)) days.push(day(k));

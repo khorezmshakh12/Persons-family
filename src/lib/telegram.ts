@@ -1,4 +1,5 @@
 import { Telegraf } from 'telegraf';
+import { isBotMuted } from '@/lib/bot-mute';
 import { sql } from '@/lib/db/client';
 import { NOTIFY_META, type NotifyKind } from '@/lib/notify-kinds';
 import { recordForChats, recordNotifications } from '@/lib/notifications';
@@ -46,6 +47,9 @@ export async function sendTelegramMessage(chatId: string | number, text: string,
     console.warn('Telegram bot not configured (TELEGRAM_BOT_TOKEN missing) — skipping notification.');
     return;
   }
+  // A cron running on a day the CEO switched its bot off (Platforma › Bot va
+  // dam olish kunlari): the data work goes on, the message stays unsent.
+  if (isBotMuted()) return;
   let res: Response;
   let data: { description?: string };
   try {

@@ -1,4 +1,5 @@
 import 'server-only';
+import { isBotMuted } from '@/lib/bot-mute';
 import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
 
@@ -23,6 +24,8 @@ export type TgUpdate = { message?: TgMessage; callback_query?: TgCallback };
 // Token yo'q bo'lsa yoki xatolik bo'lsa false qaytaradi.
 export async function sendToChat(chatId: number, text: string): Promise<boolean> {
   if (!TOKEN) return false;
+  // CEO switched this bot off for today (Platforma › Bot va dam olish kunlari).
+  if (isBotMuted()) return false;
   try {
     const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
       method: 'POST',

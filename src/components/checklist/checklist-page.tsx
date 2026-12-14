@@ -29,8 +29,10 @@ export function ChecklistPage(props: {
   roles: RoleOption[];
   /** Ustozda bugun dars yo'q — kunlik checklist talab qilinmaydi. */
   dailyLocked?: boolean;
+  /** Day off: null on a work day, else the CEO's note ('' for a weekly day off). */
+  offDay?: string | null;
 }): JSX.Element {
-  const { data, role, roleLabel, canManage, managing, roles, dailyLocked } = props;
+  const { data, role, roleLabel, canManage, managing, roles, dailyLocked, offDay } = props;
   const router = useRouter();
   const pathname = usePathname();
   const t = useTranslations('cl.page');
@@ -132,8 +134,8 @@ export function ChecklistPage(props: {
       {locked ? (
         /* Ustozda bugun dars yo'q — kunlik checklist talab qilinmaydi. */
         <div className={cn(SURFACE_CARD, 'flex flex-col items-center gap-1 p-6 text-center')}>
-          <p className="text-sm font-semibold text-au-ink">{t('noLesson')}</p>
-          <p className="text-xs text-au-muted">{t('noLessonSub')}</p>
+          <p className="text-sm font-semibold text-au-ink">{offDay != null ? t('dayOff') : t('noLesson')}</p>
+          <p className="text-xs text-au-muted">{offDay != null ? offDay || t('dayOffSub') : t('noLessonSub')}</p>
         </div>
       ) : (
         <>

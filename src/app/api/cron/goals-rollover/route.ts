@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withCronLog } from '@/lib/cron-log';
 import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
-import { addDaysToKey, isSundayKey, tashkentDayKey } from '@/lib/time';
+import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { isDayOff } from '@/lib/work-calendar';
 import { formatDayUz, periodKeysFor, progressBar, shiftDue, workingDay, type GoalScope } from '@/lib/goals';
 
 // Maqsadlar: tungi avtomatik ko'chish (Toshkent 00:10). Avval KECHAGI kunlik
@@ -40,7 +41,7 @@ async function handle(req: NextRequest): Promise<Response> {
       group by p.id, p.first_name, p.last_name
       order by count(*) filter (where g.done)::float / count(*) desc, p.first_name`;
     // Yakshanba — dam olish kuni: xulosa yuborilmaydi (ko'chirish baribir ishlaydi).
-    if (rows.length && !isSundayKey(yKey)) {
+    if (rows.length && !(await isDayOff(yKey))) {
       const sumDone = rows.reduce((a, r) => a + r.done, 0);
       const sumTotal = rows.reduce((a, r) => a + r.total, 0);
       const lines = rows.map((r) => {
