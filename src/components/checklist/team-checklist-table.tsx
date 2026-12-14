@@ -36,6 +36,7 @@ export function TeamChecklistTable({
   feedback = [],
   canFeedback = false,
   viewerId,
+  offDay = null,
 }: {
   rows: TeamStatRow[];
   roleLabels: Record<string, string>;
@@ -46,6 +47,8 @@ export function TeamChecklistTable({
   feedback?: ChecklistFeedback[];
   canFeedback?: boolean;
   viewerId?: string;
+  /** The chosen day is a day off: null on a work day, else the CEO's note. */
+  offDay?: string | null;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>('daily');
   const [dir, setDir] = useState<1 | -1>(-1);
@@ -122,6 +125,12 @@ export function TeamChecklistTable({
           {t('team', { p: periodLabel })}
           {isToday && <span className="ml-2 align-middle text-xs font-medium text-au-ok">{t('live')}</span>}
         </h2>
+        {offDay != null && (
+          <span className="rounded-full bg-au-accent-soft px-2.5 py-0.5 text-xs font-semibold text-au-accent-text">
+            {t('dayOffBadge')}
+            {offDay ? ` · ${offDay}` : ''}
+          </span>
+        )}
         <div className="flex items-center gap-1.5">
           <button type="button" className={cn(BTN_SECONDARY, 'px-2')} onClick={() => goTo(shiftDay(day, -1))} aria-label={t('prevDay')}>
             <ChevronLeft className="size-4" />
@@ -202,7 +211,7 @@ export function TeamChecklistTable({
                     </td>
                     <td className="px-3 py-2 text-au-muted">{roleLabel(r.role)}</td>
                     <td className="px-3 py-2">
-                      {r.lesson ? <StatCell s={r.daily} /> : <span className="text-xs text-au-faint">{t('noLesson')}</span>}
+                      {r.lesson ? <StatCell s={r.daily} /> : <span className="text-xs text-au-faint">{offDay != null ? t('dayOff') : t('noLesson')}</span>}
                     </td>
                     <td className="px-3 py-2"><StatCell s={r.dailyWeek} pctOnly /></td>
                     <td className="px-3 py-2"><StatCell s={r.dailyMonth} pctOnly /></td>

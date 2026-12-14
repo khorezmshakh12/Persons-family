@@ -2209,7 +2209,8 @@
     "tabs": {
       "roles": "Lavozimlar",
       "access": "Bo'lim ruxsatlari",
-      "targets": "Sotuv maqsadlari"
+      "targets": "Sotuv maqsadlari",
+      "bots": "Bot va dam olish kunlari"
     },
     "access": {
       "person": "Xodim",
@@ -4182,7 +4183,9 @@
       "saveFail": "Saqlab bo‘lmadi",
       "sent": "Feedback yuborildi",
       "sending": "Yuborilmoqda…",
-      "send": "Yuborish"
+      "send": "Yuborish",
+      "dayOff": "dam olish",
+      "dayOffBadge": "Dam olish kuni — kunlik checklist so‘ralmaydi"
     },
     "page": {
       "pickRole": "Rolni tanlang",
@@ -4202,8 +4205,11 @@
       "delete": "O‘chirish",
       "addItem": "Band qo‘shish",
       "newItem": "Yangi band…",
-      "add": "Qo‘shish"
-    }
+      "add": "Qo‘shish",
+      "dayOff": "Bugun dam olish kuni",
+      "dayOffSub": "Kunlik checklist talab qilinmaydi. Haftalik va oylik ro‘yxat ochiq."
+    },
+    "dayOff": "Bugun dam olish kuni — kunlik checklist talab qilinmaydi."
   },
   "dash": {
     "rem": {

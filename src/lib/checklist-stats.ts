@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from '@/lib/db/client';
-import { tashkentDayKey, tashkentWeekKey, addDaysToKey, isSundayKey } from '@/lib/time';
+import { tashkentDayKey, tashkentWeekKey, addDaysToKey } from '@/lib/time';
+import { dayOffTester, loadWorkCalendar } from '@/lib/work-calendar';
 import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
 
 export type CadenceStat = { done: number; total: number };
@@ -49,7 +50,7 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
   const monthStart = `${monthKey}-01`;
   const from = weekStart < monthStart ? weekStart : monthStart;
 
-  const [people, templates, ticks, groups] = await Promise.all([
+  const [people, templates, ticks, groups, calendar] = await Promise.all([
     sql<{ id: string; first_name: string; last_name: string; role: string }[]>`
       select p.id, p.first_name, p.last_name, p.role::text as role from profiles p where p.is_active = true
       union
@@ -69,7 +70,9 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
     sql<{ teacher_id: string | null; assigned_ta_id: string | null; schedule_type: string }[]>`
       select teacher_id, assigned_ta_id, schedule_type from groups
     `.catch(() => []),
+    loadWorkCalendar(from, dayKey),
   ]);
+  const isOff = dayOffTester(calendar);
 
   // Which parities each teacher/assistant has lessons on.
   const parities = new Map<string, Set<string>>();
@@ -108,8 +111,9 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
     const list = byRole.get(p.role);
     if (!list?.length) continue;
     const teacher = isTeacherRole(p.role);
-    // Yakshanba — dam olish kuni: hech kimdan kunlik checklist talab qilinmaydi.
-    const required = (day: string) => !isSundayKey(day) && (!teacher || hasLesson(p.id, day));
+    // Dam olish kuni (yakshanba yoki CEO belgilagan sana): hech kimdan kunlik
+    // checklist talab qilinmaydi.
+    const required = (day: string) => !isOff(day) && (!teacher || hasLesson(p.id, day));
     const daily = list.filter((t) => t.cadence === 'daily');
     const weekly = list.filter((t) => t.cadence === 'weekly');
     const monthly = list.filter((t) => t.cadence === 'monthly');

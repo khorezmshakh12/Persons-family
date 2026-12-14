@@ -7,7 +7,10 @@ import { sql } from '@/lib/db/client';
 import { canAssignRoles, canSeeFor } from '@/lib/permissions';
 import { loadTelegramCenter } from '@/lib/telegram-center';
 import { TelegramPanel } from '@/components/platform/telegram-panel';
-import { tashkentMonthKey } from '@/lib/time';
+import { tashkentDayKey, tashkentMonthKey } from '@/lib/time';
+import { BOT_JOBS } from '@/lib/bot-jobs';
+import { loadBotLastRuns, loadBotSwitches, loadWorkCalendar } from '@/lib/work-calendar';
+import { BotCalendarPanel } from '@/components/platform/bot-calendar-panel';
 import { RolesManager, type RolePerson } from '@/components/roles/roles-manager';
 import { SectionAccess } from '@/components/platform/section-access';
 import { SalesTargets, type TargetRow } from '@/components/platform/sales-targets';
@@ -16,7 +19,7 @@ import { BgVideo } from '@/components/motion/bg-video';
 
 export const dynamic = 'force-dynamic';
 
-const TABS = ['roles', 'access', 'targets', 'health', 'quality', 'journal', 'telegram'] as const;
+const TABS = ['roles', 'access', 'targets', 'bots', 'health', 'quality', 'journal', 'telegram'] as const;
 
 /** Platforma sozlamalari — CEO / COO: positions, per-person section access,
  * monthly sales targets. */
@@ -64,6 +67,25 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
         actorIsCeo={held.includes('ceo')}
       />
     );
+  } else if (tab === 'bots') {
+    // Bot va dam olish kunlari: CEO/COO ko'radi, faqat CEO o'zgartiradi.
+    const today = tashkentDayKey();
+    const [cal, switches, runs] = await Promise.all([
+      loadWorkCalendar(today),
+      loadBotSwitches(),
+      loadBotLastRuns(BOT_JOBS.map((b) => b.key)),
+    ]);
+    body = (
+      <BotCalendarPanel
+        canEdit={held.includes('ceo')}
+        weeklyOff={cal.weeklyOff}
+        botsWeeklyOff={cal.botsWeeklyOff}
+        days={cal.days}
+        switches={switches}
+        today={today}
+        bots={BOT_JOBS.map((b) => ({ ...b, lastRun: runs[b.key]?.at ?? null, lastOk: runs[b.key]?.ok ?? null, lastQuiet: runs[b.key]?.quiet ?? false }))}
+      />
+    );
   } else if (tab === 'health') {
     body = <HealthPanel h={await loadHealth()} />;
   } else if (tab === 'quality') {
@@ -97,6 +119,7 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
                 roles: t('tabs.roles'),
                 access: t('tabs.access'),
                 targets: t('tabs.targets'),
+                bots: t('tabs.bots'),
                 health: tp('health'),
                 quality: tp('quality'),
                 journal: tp('journal'),

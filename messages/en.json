@@ -2209,7 +2209,8 @@
     "tabs": {
       "roles": "Positions",
       "access": "Section access",
-      "targets": "Sales targets"
+      "targets": "Sales targets",
+      "bots": "Bots & days off"
     },
     "access": {
       "person": "Person",
@@ -4182,7 +4183,9 @@
       "saveFail": "Couldn't save",
       "sent": "Feedback sent",
       "sending": "Sending…",
-      "send": "Send"
+      "send": "Send",
+      "dayOff": "day off",
+      "dayOffBadge": "Day off — no daily checklist"
     },
     "page": {
       "pickRole": "Choose a role",
@@ -4202,8 +4205,11 @@
       "delete": "Delete",
       "addItem": "Add item",
       "newItem": "New item…",
-      "add": "Add"
-    }
+      "add": "Add",
+      "dayOff": "Today is a day off",
+      "dayOffSub": "No daily checklist today. Weekly and monthly lists stay open."
+    },
+    "dayOff": "Today is a day off — no daily checklist."
   },
   "dash": {
     "rem": {

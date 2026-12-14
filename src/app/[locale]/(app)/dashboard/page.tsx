@@ -7,6 +7,7 @@ import { NewsSliderView } from '@/components/dashboard/news-slider';
 import { DashboardChecklist } from '@/components/checklist/dashboard-checklist';
 import { DashboardProgress } from '@/components/checklist/progress-board';
 import { loadChecklist } from '@/lib/checklist-data';
+import { dayOffInfo } from '@/lib/work-calendar';
 import { loadProgressBoard } from '@/lib/progress-board-data';
 import { isTeacherRole, teacherHasLessonOn } from '@/lib/teacher-schedule';
 import { GoalsCard } from '@/components/dashboard/goals-card';
@@ -306,10 +307,15 @@ async function GoalsSection({ userId }: { userId: string }) {
 // bo'lmasa — ko'rsatilmaydi (lesson-plan bilan integratsiya).
 async function RoleChecklistSection({ userId, role }: { userId: string; role: string }) {
   const gateTeacher = isTeacherRole(role);
-  const [data, lessonToday] = await Promise.all([
+  const [data, lessonToday, offNote] = await Promise.all([
     loadChecklist(userId, role),
     gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey()) : Promise.resolve(true),
+    dayOffInfo(tashkentDayKey()),
   ]);
+  // Dam olish kuni (yakshanba yoki CEO belgilagan sana): kunlik checklist so'ralmaydi.
+  if (offNote !== null) {
+    return <DashboardChecklist items={[]} total={0} doneCount={0} offDay={offNote} href="/task-tracker" />;
+  }
   const noLessonToday = gateTeacher && !lessonToday;
   const items = data.daily.map((r) => ({ id: r.id, title: r.title, done: r.done }));
   const doneCount = items.filter((i) => i.done).length;
