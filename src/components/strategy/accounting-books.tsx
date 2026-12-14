@@ -6,7 +6,7 @@ import { Pencil, Trash2, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { JOURNAL_TEMPLATES, addMonths, debitNormal, assetOnBooks, depreciation, fmtMln, fmtNum, ledger, monthEnd, monthStart, payrollTaxes, statements, taxCompare, type TaxSettings } from '@/lib/accounting';
 import { cashFlowStatement, nbvByCategory, ratios, reconcile, taxCalendar } from '@/lib/accounting-ma';
-import { addAssetAction, addJournalEntryAction, deleteAssetAction, deleteJournalEntryAction, disposeAssetAction, getPayrollForMonthAction, postDepreciationAction, postPayrollAction, postTurnoverTaxAction, saveTaxSettingsAction, setOpeningBalancesAction, type PayrollLine } from '@/lib/actions/accounting';
+import { addAssetAction, postAssetToBalanceAction, unpostAssetAction, addJournalEntryAction, deleteAssetAction, deleteJournalEntryAction, disposeAssetAction, getPayrollForMonthAction, postDepreciationAction, postPayrollAction, postTurnoverTaxAction, saveTaxSettingsAction, setOpeningBalancesAction, type PayrollLine } from '@/lib/actions/accounting';
 import { ask, toast } from './suite-shell';
 import { Chart } from './charts';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -420,6 +420,8 @@ export function FaReports({ books, ym }: { books: Books; ym: string }) {
   const L = ledger(books.accounts, books.opening, books.entries, monthStart(ym), monthEnd(ym));
   const cf = cashFlowStatement(books.accounts, books.opening, books.entries, monthStart(ym), monthEnd(ym));
   const q = ratios(s);
+  // Ish haqi hisoblanmagan oy: xarajat yarim, ROS/marja soxta baland chiqadi.
+  const payrollAccrued = books.entries.some((e) => e.source?.startsWith(`payroll:${ym}:`));
   const rec = reconcile(books.courses, s);
   const accName = (c: string) => books.accounts.find((a) => a.code === c)?.name ?? c;
   const row = (n: string, v: number, cls = '', code?: string) => (
@@ -592,6 +594,11 @@ export function FaReports({ books, ym }: { books: Books; ym: string }) {
           <h3>Moliyaviy koeffitsientlar</h3>
           <small>Ratio analysis</small>
         </div>
+        {!payrollAccrued && (
+          <p className="mb-2 rounded-lg bg-au-bad-soft px-3 py-2 text-xs font-semibold text-au-bad">
+            ⚠️ {ym} ish haqi hali hisoblanmagan (Soliq & ish haqi › Jurnalga o‘tkazish). Shu sababli xarajat kam, ROS va D/E haqiqiy emas.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {R.map(([n, en, v, u, d, norm]) => (
             <div key={en} className="rounded-xl border border-au-line bg-au-card-2 p-3">
@@ -852,6 +859,20 @@ export function FaAssets({ books, ym, today }: { books: Books; ym: string; today
     ch: rows.reduce((s, r) => s + r.d.charge, 0),
   };
   const posted = books.entries.find((e) => e.source === `depr:${ym}`);
+  // Reyestrda bor, lekin xarid provodkasi (0100) yo'q — Balansda ko'rinmaydi.
+  const unposted = books.assets.filter((a) => !a.disposed && !books.entries.some((e) => e.source === `asset:${a.id}`));
+  const [credit, setCredit] = useState<'5110' | '5010' | '8300'>('8300');
+  const postToBalance = (a: (typeof books.assets)[number]) =>
+    run(
+      async () => {
+        const r = await postAssetToBalanceAction({ id: a.id, credit });
+        if (r.entryId) {
+          const entryId = r.entryId;
+          toast.success(`«${a.name}» Balansga o‘tkazildi`, () => run(() => unpostAssetAction(entryId), 'Qaytarildi'));
+        }
+        return r;
+      },
+    );
   const submit = () => {
     const cost = f.cost ?? 0;
     const life = Number(f.lifeYears);
@@ -890,6 +911,33 @@ export function FaAssets({ books, ym, today }: { books: Books; ym: string; today
           </button>
         </div>
       </div>
+      {unposted.length > 0 && (
+        <div className="sx-card s12 !border-au-bad">
+          <div className="sx-h">
+            <h3>Balansga o‘tkazilmagan: {unposted.length} ta obyekt</h3>
+            <small>reyestrda bor, lekin 0100 «Asosiy vositalar» schyotida yo‘q — Balans va ROS noto‘g‘ri chiqadi</small>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pb-2 text-xs text-au-muted">
+            Pul qayerdan to‘langan:
+            <select className="sx-inp !h-8 !w-auto" value={credit} onChange={(e) => setCredit(e.target.value as typeof credit)}>
+              <option value="8300">Avval xarajat qilingan / ta’sischi kiritgan (8300)</option>
+              <option value="5110">Bank hisobidan (5110)</option>
+              <option value="5010">Kassadan (5010)</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {unposted.map((a) => (
+              <div key={a.id} className="flex flex-wrap items-center gap-3 text-sm">
+                <b className="min-w-0 flex-1">{a.name}</b>
+                <span className="tabular-nums text-au-muted">{fmtNum(a.cost)} so‘m · {a.acquired.split('-').reverse().join('.')}</span>
+                <button className="sx-btn sm primary" disabled={pending} onClick={() => postToBalance(a)}>
+                  Balansga o‘tkazish
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="sx-card s12">
         <div className="sx-h">
           <h3>Yangi obyekt</h3>

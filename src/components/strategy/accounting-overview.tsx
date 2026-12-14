@@ -72,6 +72,8 @@ export function AccountingOverview({ books, ym, today, go }: { books: Books; ym:
     (t) => t.active && t.from <= ym && !books.entries.some((e) => e.doc === templateDoc(t.id) && inMonth(e.entry_date)),
   );
   const payrollPosted = books.entries.some((e) => e.source?.startsWith(`payroll:${prevYm}:`));
+  // Joriy oy ish haqi hisoblanmagan bo'lsa, sof foyda va marja oshib ko'rinadi (audit 2026-12-14: soxta 100%).
+  const payrollThisMonth = books.entries.some((e) => e.source?.startsWith(`payroll:${ym}:`));
 
   const items: Item[] = [];
   if (lowWeek) items.push({ tone: 'bad', text: `Pul ${lowWeek.from.slice(8, 10)}.${lowWeek.from.slice(5, 7)} haftasida minimal zaxiradan (${fmtMln(min)}) pastga tushishi kutilmoqda`, tab: 'ma_cash', cta: 'Pul oqimi' });
@@ -98,7 +100,15 @@ export function AccountingOverview({ books, ym, today, go }: { books: Books; ym:
       <div className="sx-card sx-stat s3">
         <div className="l">Sof foyda</div>
         <div className="v" style={{ color: st.net < 0 ? 'var(--au-bad)' : 'var(--au-ok)' }}>{fmtMln(st.net)}</div>
-        <div className="d">{st.revenue ? `marja ${((st.net / st.revenue) * 100).toFixed(1)}%` : '—'}</div>
+        <div className="d">
+          {!payrollThisMonth ? (
+            <span className="font-semibold text-au-bad">⚠️ ish haqi hali hisoblanmagan — foyda to‘liq emas</span>
+          ) : st.revenue ? (
+            `marja ${((st.net / st.revenue) * 100).toFixed(1)}%`
+          ) : (
+            '—'
+          )}
+        </div>
       </div>
       <div className="sx-card sx-stat s3">
         <div className="l">Pul hozir (kassa + bank)</div>

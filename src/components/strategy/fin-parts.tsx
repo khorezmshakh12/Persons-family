@@ -251,7 +251,8 @@ export function FinEditor({
             </button>
           )}
           <div className="fn-note">
-            Sig‘im: {st.rooms} × {st.seats} × {st.shifts.length} = <b>{capacityOf(st)}</b> o‘rin
+            Sig‘im: {st.rooms} xona × {st.seats} o‘rin (bir xonada) × {st.shifts.length} smena = <b>{capacityOf(st)}</b> o‘rin
+            {st.shifts.length === 0 && <span className="text-au-bad"> — kamida bitta smena qo‘shing, aks holda sig‘im 0 chiqadi</span>}
           </div>
           {/* Head counts come from Operatsiya HQ now (owner, 2026-11-16) — not typed here. */}
           <div className="fn-note">

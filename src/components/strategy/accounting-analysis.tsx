@@ -2,11 +2,12 @@
 
 import type { Books } from '@/lib/accounting-data';
 import { Fragment, useState } from 'react';
-import { Trash2, Plus } from 'lucide-react';
+import { Trash2, Plus, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { addMonths, courseEconomics, fmtMln, fmtNum, ledger, monthEnd, monthStart, statements } from '@/lib/accounting';
 import { cvp, cvpCurve, flexBudget, segmentPL, costPerLessonHour, capacityFit, teacherCostFor, studentsForTarget, type BudgetLine, type Driver } from '@/lib/accounting-ma';
-import { deleteBudgetAction, deleteCourseAction, saveCourseAction, setBudgetAction, setPlanStudentsAction } from '@/lib/actions/accounting';
+import { deleteBudgetAction, deleteCourseAction, saveCourseAction, setBudgetAction, setPlanStudentsAction, syncCoursesFromOpsAction, undoCourseSyncAction } from '@/lib/actions/accounting';
+import { useRouter } from '@/i18n/navigation';
 import { ask, toast } from './suite-shell';
 import { Chart, HBars } from './charts';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -26,6 +27,39 @@ export function MaCost({ books, ym, courseGroups }: { books: Books; ym: string; 
   const missing = courseGroups.filter((g) => g.course && !books.courses.some((c) => c.name.toLowerCase() === g.course.toLowerCase()));
   const save = (id: string | undefined, v: { name: string; fee: number; students: number; teacherCost: number; bookCost: number; teacherShare?: number | null; hoursMonth?: number }) =>
     run(() => saveCourseAction({ id, ...v }), id ? `«${v.name}» saqlandi` : "Kurs qo'shildi");
+  const router = useRouter();
+  const [syncing, setSyncing] = useState(false);
+  // Ops HQ › faol o'quvchilar → shu jadval (avval ko'rsatadi, keyin qo'llaydi, bekor qilsa bo'ladi).
+  const syncFromOps = async () => {
+    setSyncing(true);
+    try {
+      const pre = await syncCoursesFromOpsAction(false);
+      if (pre.error || !pre.plan) return void toast.error('Ops HQ ma’lumotini olib bo‘lmadi');
+      const { changes, opsTotal, tableTotal } = pre.plan;
+      if (changes.length === 0) return void toast.success(`Jadval Ops HQ bilan mos: ${opsTotal} o‘quvchi`);
+      const lines = changes
+        .slice(0, 12)
+        .map((c) => (c.kind === 'add' ? `+ ${c.name}: ${c.toStudents} o‘quvchi, ${fmtMln(c.toFee)}` : `${c.name}: ${c.fromStudents} → ${c.toStudents} o‘quvchi${c.fromFee !== c.toFee ? `, narx ${fmtMln(c.fromFee)} → ${fmtMln(c.toFee)}` : ''}`))
+        .join('\n');
+      const more = changes.length > 12 ? `\n… yana ${changes.length - 12} ta` : '';
+      const msg = `Ops HQ: ${opsTotal} faol o‘quvchi · jadvalda: ${tableTotal}.\n\n${lines}${more}\n\nShu o‘zgarishlar qo‘llansinmi? O‘qituvchi va darslik xarajatlari o‘zgarmaydi.`;
+      if (!(await ask(msg, { ok: 'Qo‘llash' }))) return;
+      const res = await syncCoursesFromOpsAction(true);
+      if (res.error || !res.undo) return void toast.error('Saqlanmadi');
+      const undo = res.undo;
+      toast.success(`${changes.length} ta kurs yangilandi`, async () => {
+        const u = await undoCourseSyncAction(undo);
+        if (u.error) toast.error('Qaytarib bo‘lmadi');
+        else {
+          toast.success('Qaytarildi');
+          router.refresh();
+        }
+      });
+      router.refresh();
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <div className="sx-grid">
@@ -55,6 +89,9 @@ export function MaCost({ books, ym, courseGroups }: { books: Books; ym: string; 
           <h3>Kurslar iqtisodiyoti</h3>
           <small>narx, o‘quvchi soni va to‘g‘ridan-to‘g‘ri xarajat — o‘zgartirsangiz darhol qayta hisoblanadi</small>
           <span className="sp" />
+          <button className="sx-btn sm" disabled={pending || syncing} onClick={syncFromOps} title="O‘quvchi soni va o‘rtacha narxni Operation HQ’dan olish">
+            <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} /> Ops HQ’dan yangilash
+          </button>
           <button
             className="sx-btn sm"
             disabled={pending}

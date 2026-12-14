@@ -115,7 +115,7 @@ export function AskHost() {
   return (
     <div className="sx-ck-bg open" onClick={() => close(false)}>
       <div className="sx-ck sx-ask" role="alertdialog" aria-modal="true" aria-label={req.msg} onClick={(e) => e.stopPropagation()}>
-        <p>{req.msg}</p>
+        <p className="max-h-[60vh] overflow-y-auto whitespace-pre-line">{req.msg}</p>
         <div className="row">
           <button className="sx-btn" onClick={() => close(false)}>
             {t('cancel')}

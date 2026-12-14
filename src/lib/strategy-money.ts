@@ -50,6 +50,10 @@ export type MoneyMonth = {
   lastOut: MoneyItem[];
   /** Entries in the month at all — false means "nothing booked yet", not zero. */
   booked: boolean;
+  /** The month's payroll accrual (payroll:<ym>:*) is in the journal. Until it
+   * is, salaries paid are only a liability movement (6710), the expense is
+   * short and the margin reads far too high (audit 2026-12-14: «100 %»). */
+  payrollAccrued: boolean;
 };
 
 const monthStart = (ym: string) => `${ym}-01`;
@@ -132,6 +136,7 @@ export function moneyMonth(
     lastIn: lastIn.sort(recent),
     lastOut: lastOut.sort(recent),
     booked: own.length > 0,
+    payrollAccrued: own.some((e) => e.source?.startsWith(`payroll:${ym}:`)),
   };
 }
 

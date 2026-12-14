@@ -18,6 +18,8 @@ export const err = (c: string) =>
           ? 'Bu hisob ishlatilgan (jurnal, qoldiq yoki byudjet) — o‘chirib bo‘lmaydi'
           : c === 'tooMany'
           ? 'Bu turdagi kassalar soni chegarasiga yetdi'
+          : c === 'alreadyPosted'
+          ? 'Bu obyekt Balansga allaqachon o‘tkazilgan'
           : 'Saqlab bo‘lmadi (kod band bo‘lishi mumkin)';
 export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 

@@ -10,6 +10,7 @@ import { loadPayLines } from '@/lib/pay-run-data';
 import { syncPayCash } from '@/lib/pay-cash';
 import { isRelevant } from '@/lib/pay-run';
 import { teacherCostFor } from '@/lib/accounting-ma';
+import { planCourseSync, type CourseChange, type OpsCourse, type TableCourse } from '@/lib/course-sync';
 import {
   DEFAULT_TAX,
   depreciation,
@@ -861,5 +862,141 @@ export async function renameCashBoxAction(input: z.input<typeof renameBoxSchema>
     return { error: 'updateFailed' };
   }
   logSystemAction('acct.box_rename', `Renamed cash box ${p.data.code} to "${p.data.name}"`);
+  return done();
+}
+
+/* --------------------------------------------- Kurslar va marja ↔ Ops HQ */
+
+/** Active, paying students per Ops course (the same «faol» rule as Ops HQ ›
+ * Statistika), each student counted once, with the average monthly fee
+ * after discount. Students in a group without a course go to «Kurssiz». */
+async function loadOpsCourses(): Promise<OpsCourse[]> {
+  return sql<OpsCourse[]>`
+    with act as (
+      select s.id, s.discount_pct,
+        coalesce(s.monthly_fee, (select sum(e.tariff_amount) from crm_enrollments e where e.student_id = s.id and e.status = 'active'), 0) as fee,
+        (select coalesce(nullif(trim(c.name), ''), 'Kurssiz') from crm_enrollments e
+           join crm_groups g on g.id = e.group_id left join crm_courses c on c.id = g.course_id
+           where e.student_id = s.id and e.status = 'active' order by e.activation_date desc limit 1) as course
+      from crm_students s
+      where s.archived_at is null and s.status = 'active' and s.discount_pct < 100
+        and (s.paid_elsewhere_at is not null or exists (select 1 from crm_payments p where p.student_id = s.id
+             and not p.is_refund and p.amount > 0 and not exists (select 1 from crm_payments r where r.reverses = p.id)))
+    )
+    select coalesce(course, 'Kurssiz') as course, count(*)::int as students,
+      round(avg(fee * (100 - discount_pct) / 100))::int as fee
+    from act where fee > 0 group by 1 order by 2 desc`;
+}
+
+export type CourseSyncPlan = { changes: CourseChange[]; opsTotal: number; tableTotal: number };
+
+/** Preview (apply = false) or apply the Ops HQ head-count onto «Kurslar va
+ * marja». Applying returns the rows as they were, for «Bekor qilish». */
+export async function syncCoursesFromOpsAction(apply: boolean): Promise<Result & { plan?: CourseSyncPlan; undo?: CourseUndo }> {
+  const g = await requireEditor();
+  if ('error' in g) return g;
+  try {
+    const [ops, table] = await Promise.all([
+      loadOpsCourses(),
+      sql<TableCourse[]>`select id, name, students, fee from acct_courses order by sort_order, name`,
+    ]);
+    const changes = planCourseSync(ops, table);
+    const plan = { changes, opsTotal: ops.reduce((a, o) => a + o.students, 0), tableTotal: table.reduce((a, c) => a + c.students, 0) };
+    if (!apply || changes.length === 0) return { plan };
+    const undo: CourseUndo = { updated: [], added: [] };
+    await sql.begin(async (tx) => {
+      for (const ch of changes) {
+        if (ch.kind === 'update') {
+          await tx`update acct_courses set students = ${ch.toStudents}, fee = ${ch.toFee}, updated_at = now() where id = ${ch.id}`;
+          undo.updated.push({ id: ch.id, students: ch.fromStudents, fee: ch.fromFee });
+        } else {
+          const [row] = await tx<{ id: string }[]>`
+            insert into acct_courses (name, fee, students, sort_order)
+            values (${ch.name}, ${ch.toFee}, ${ch.toStudents}, (select coalesce(max(sort_order), 0) + 1 from acct_courses))
+            returning id`;
+          undo.added.push(row.id);
+        }
+      }
+    });
+    logSystemAction('acct.courses_sync', `${changes.length} changes, ops ${plan.opsTotal} vs table ${plan.tableTotal}`);
+    done();
+    return { plan, undo };
+  } catch (error) {
+    return { error: closedOr(error) };
+  }
+}
+
+export type CourseUndo = { updated: { id: string; students: number; fee: number }[]; added: string[] };
+
+export async function undoCourseSyncAction(undo: CourseUndo): Promise<Result> {
+  const g = await requireEditor();
+  if ('error' in g) return g;
+  const p = z
+    .object({
+      updated: z.array(z.object({ id: z.string().uuid(), students: z.number().int().min(0), fee: z.number().finite().min(0) })).max(500),
+      added: z.array(z.string().uuid()).max(500),
+    })
+    .safeParse(undo);
+  if (!p.success) return { error: 'invalidInput' };
+  try {
+    await sql.begin(async (tx) => {
+      for (const u of p.data.updated) await tx`update acct_courses set students = ${u.students}, fee = ${u.fee}, updated_at = now() where id = ${u.id}`;
+      if (p.data.added.length) await tx`delete from acct_courses where id in ${tx(p.data.added)}`;
+    });
+  } catch (error) {
+    return { error: closedOr(error) };
+  }
+  logSystemAction('acct.courses_sync_undo', `${p.data.updated.length} restored, ${p.data.added.length} removed`);
+  return done();
+}
+
+/* -------------------------------------- Jihozlar ↔ Balans (0100) backfill */
+
+/** Book an asset that was added without its purchase entry (audit
+ * 2026-12-14: Coffee Aparat 4 000 000 in the register, 0 in Balans 0100).
+ * The credit side is the CEO's choice: paid from the bank (5110), from the
+ * cash desk (5010), or already expensed / brought in by the owner (8300).
+ * Once per asset — the entry's source is `asset:<id>`, and «Bekor qilish»
+ * removes exactly that entry. */
+export async function postAssetToBalanceAction(input: { id: string; credit: '5110' | '5010' | '8300' }): Promise<Result & { entryId?: string }> {
+  const g = await requireEditor();
+  if ('error' in g) return g;
+  const p = z.object({ id: z.string().uuid(), credit: z.enum(['5110', '5010', '8300']) }).safeParse(input);
+  if (!p.success) return { error: 'invalidInput' };
+  try {
+    const entryId = await sql.begin(async (tx) => {
+      const [a] = await tx<{ name: string; cost: number; acquired: string }[]>`
+        select name, cost, acquired::text as acquired from acct_assets where id = ${p.data.id} for update`;
+      if (!a) return null;
+      const [dup] = await tx`select 1 from acct_entries where source = ${`asset:${p.data.id}`}`;
+      if (dup) return 'dup';
+      const [row] = await tx<{ id: string }[]>`
+        insert into acct_entries (entry_date, doc, description, debit, credit, amount, source, created_by)
+        values (${a.acquired}, 'AV', ${`Asosiy vosita xaridi: ${a.name}`}, '0100', ${p.data.credit}, ${a.cost},
+          ${`asset:${p.data.id}`}, ${g.id})
+        returning id`;
+      return row.id;
+    });
+    if (entryId === null) return { error: 'notFound' };
+    if (entryId === 'dup') return { error: 'alreadyPosted' };
+    logSystemAction('acct.asset_post', `Asset ${p.data.id} → 0100 / ${p.data.credit}`);
+    done();
+    return { entryId };
+  } catch (error) {
+    return { error: closedOr(error) };
+  }
+}
+
+export async function unpostAssetAction(entryId: string): Promise<Result> {
+  const g = await requireEditor();
+  if ('error' in g) return g;
+  if (!z.string().uuid().safeParse(entryId).success) return { error: 'invalidInput' };
+  try {
+    const res = await sql`delete from acct_entries where id = ${entryId} and source like 'asset:%'`;
+    if (res.count === 0) return { error: 'notFound' };
+  } catch (error) {
+    return { error: closedOr(error) };
+  }
+  logSystemAction('acct.asset_unpost', `Removed asset entry ${entryId}`);
   return done();
 }
