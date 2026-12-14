@@ -159,6 +159,8 @@ export function FinanceView({ books, fin, today, onGo }: { books: BooksLite; fin
   const target = fin.settings.target;
   const expenses = s.cogs + s.selling + s.admin + s.other + s.tax;
   const runway = expenses > 0 ? s.cash / expenses : null;
+  // Ish haqi shu oy jurnalga hisoblanmagan bo'lsa, xarajat kam — marja va prognoz soxta baland (audit 2026-12-14).
+  const payrollAccrued = useMemo(() => entries.some((e) => e.source?.startsWith(`payroll:${ym}:`)), [entries, ym]);
 
   return (
     <div className="fn">
@@ -179,6 +181,11 @@ export function FinanceView({ books, fin, today, onGo }: { books: BooksLite; fin
           12 oylik tahlil →
         </button>
       </div>
+      {!payrollAccrued && s.revenue > 0 && (
+        <div className="fn-msg need">
+          ⚠️ {monthName(ym)} ish haqi hali hisoblanmagan — sof foyda, marja va prognoz haqiqiydan baland ko‘rinadi. Hisob-kitob › Soliq & ish haqi › «Jurnalga o‘tkazish».
+        </div>
+      )}
 
       {edit && <FinEditor key={ym} books={books} fin={fin} ym={ym} inp={inp} fixed={{ selling: s.selling, admin: s.admin, other: s.other }} />}
 
@@ -558,9 +565,13 @@ function CapacityCard({ M, fin }: { M: Row; fin: FinInputs }) {
       <div className="fn-capf">
         <span>
           Sig‘im:{' '}
-          <b>
-            {st.rooms} xona × {st.seats} o‘rin × {st.shifts.length} smena = {M.capacity}
-          </b>
+          {st.shifts.length === 0 ? (
+            <b className="text-au-bad">smenalar kiritilmagan — «Ma’lumotlarni kiritish» › Smenalar</b>
+          ) : (
+            <b>
+              {st.rooms} xona × {st.seats} o‘rin × {st.shifts.length} smena = {M.capacity}
+            </b>
+          )}
         </span>
         <span>
           Band: <b>{M.N ?? '—'}</b>
