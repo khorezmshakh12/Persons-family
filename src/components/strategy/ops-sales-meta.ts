@@ -51,6 +51,20 @@ export const firstOpenStage = (d: SalesData) => d.stages.find((s) => s.kind !== 
 export const isWaiting = (l: SalesLead, now: number) => !l.firstContactAt && !l.studentId && !l.lostReason && now - tsDate(l.createdAt).getTime() > 15 * 60_000;
 export const daysInStage = (l: SalesLead, now: number) => Math.floor((now - tsDate(l.stageAt).getTime()) / 86_400_000);
 
+/** «Konversiya (60 kun)» as a cohort: of every lead that came in during the
+ * last 60 days, how many became students. Open leads count against it — the
+ * old won / (won + lost) showed 100 % with 73 leads still open (audit,
+ * 2026-12-14). Stale = still open and not moved for more than 7 days. */
+export function salesConversion(leads: readonly SalesLead[], now: number, days = 60) {
+  const since = now - days * 86_400_000;
+  const cohort = leads.filter((l) => tsDate(l.createdAt).getTime() >= since);
+  const won = cohort.filter((l) => l.studentId).length;
+  const lost = cohort.filter((l) => !l.studentId && l.lostReason).length;
+  const open = cohort.length - won - lost;
+  const stale = leads.filter((l) => !l.studentId && !l.lostReason && daysInStage(l, now) > 7).length;
+  return { total: cohort.length, won, lost, open, stale, pct: cohort.length ? Math.round((won / cohort.length) * 100) : 0 };
+}
+
 export const leadErr = (e: string) =>
   e === 'invalidInput'
     ? 'Maydonlarni tekshiring (ism va telefon majburiy)'

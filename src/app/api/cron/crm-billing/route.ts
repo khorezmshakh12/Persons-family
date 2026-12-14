@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withCronLog } from '@/lib/cron-log';
 import { sql } from '@/lib/db/client';
 import { formatUZS } from '@/lib/format-currency';
-import { currentDueDate, daysBetween, feeAfterDiscount, nextDueDate, periodParts } from '@/lib/billing';
+import { currentDueDate, daysBetween, feeAfterDiscount, nextDueDate, periodParts, reminderNeeded } from '@/lib/billing';
 import { renderMessage, sendToStudentContacts, studentVars } from '@/lib/student-messages';
 import { loadOpsSnapshot } from '@/lib/ops-stats';
 import { addDaysToKey, tashkentDayKey } from '@/lib/time';
@@ -24,7 +24,7 @@ import { addDaysToKey, tashkentDayKey } from '@/lib/time';
 //     --uri="https://persons-staff-app-121315485439.europe-west3.run.app/staff/api/cron/crm-billing" \
 //     --http-method=GET --headers="Authorization=Bearer <CRON_SECRET>"
 
-type Stu = { id: string; name: string; fee: number; discount: number; installments: number; start: string | null };
+type Stu = { id: string; name: string; fee: number; discount: number; installments: number; start: string | null; balance: number };
 
 const som = (v: number) => `${formatUZS(Math.round(v))} so‘m`;
 const dmy = (k: string) => k.split('-').reverse().join('.');
@@ -48,7 +48,7 @@ async function handle(req: NextRequest): Promise<Response> {
   for (const t of thawed) await sql`insert into crm_student_log (student_id, kind, text) values (${t.id}, 'freeze', ${`${t.name} — muzlatish tugadi, qayta faol`})`;
 
   const students = await sql<Stu[]>`
-    select s.id, s.full_name as name, s.discount_pct as discount, s.installments,
+    select s.id, s.full_name as name, s.discount_pct as discount, s.installments, s.balance,
       coalesce(s.monthly_fee, (select sum(e.tariff_amount) from crm_enrollments e where e.student_id = s.id and e.status = 'active'), 0) as fee,
       coalesce(s.billing_start, (select min(e.activation_date) from crm_enrollments e where e.student_id = s.id and e.status = 'active'))::text as start
     from crm_students s
@@ -162,7 +162,10 @@ async function handle(req: NextRequest): Promise<Response> {
       const left = daysBetween(today, next);
       const trigger = left === 0 ? 'due' : left > 0 && left <= cfg.remind_days ? 'before' : null;
       const tpl = trigger && templates.find((t) => t.trigger === trigger);
-      if (!tpl) continue;
+      if (!tpl || !trigger) continue;
+      // Already paid ahead (or nothing owed after today's charge) — no reminder.
+      const [cur] = await sql<{ balance: number }[]>`select balance from crm_students where id = ${s.id}`;
+      if (!reminderNeeded(trigger, Number(cur?.balance ?? s.balance), feeAfterDiscount(s.fee, s.discount), s.installments)) continue;
       const vars = await studentVars(s.id);
       if (!vars) continue;
       const text = renderMessage(tpl.body, vars);

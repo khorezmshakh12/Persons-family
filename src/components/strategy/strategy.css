@@ -204,6 +204,9 @@
   height: 42px;
   padding: 0 12px;
   white-space: nowrap;
+  /* Never squeeze a tab — the row scrolls instead (audit 2026-12-14:
+     Accounting's nine tabs were clipped to «Um Kir His…» at 1440px). */
+  flex-shrink: 0;
   font-weight: 600;
   font-size: 13px;
   color: var(--au-muted);

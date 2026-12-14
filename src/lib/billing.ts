@@ -46,6 +46,20 @@ export function feeAfterDiscount(fee: number, discountPct: number): number {
   return Math.round((fee * (100 - Math.min(100, Math.max(0, discountPct)))) / 100);
 }
 
+/**
+ * Does a payment reminder still make sense? (audit 2026-12-14: parents who
+ * had already paid ahead still got «to'lov yaqinlashmoqda».)
+ *  - 'before': the coming charge is not posted yet — skip when the balance
+ *    already covers it (the first half for bo'lib to'lash);
+ *  - 'due': today's charge was just posted — skip when nothing is owed.
+ */
+export function reminderNeeded(trigger: 'before' | 'due', balance: number, fee: number, installments: number): boolean {
+  if (fee <= 0) return false;
+  if (trigger === 'due') return balance < 0;
+  const coming = installments === 2 ? Math.ceil(fee / 2) : fee;
+  return balance < coming;
+}
+
 export type ChargePart = { key: string; date: string; amount: number };
 
 /**

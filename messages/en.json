@@ -3231,7 +3231,9 @@
       "nStudents": "{n} students",
       "lostReasons": "Rejection reasons",
       "last90": "last 90 days",
-      "noLost": "No declined leads"
+      "noLost": "No declined leads",
+      "cohort": "{total} leads: {won} students · {lost} declined · {open} open",
+      "stale": "{n} stuck over 7 days"
     },
     "sa": {
       "added": "Lead added — at the top of the first stage",
@@ -4076,9 +4078,9 @@
       "month": "Next month"
     },
     "carry": {
-      "day": "↻ carried {n} days",
-      "week": "↻ carried {n} weeks",
-      "month": "↻ carried {n} months"
+      "day": "↻ carried {n, plural, one {# day} other {# days}}",
+      "week": "↻ carried {n, plural, one {# week} other {# weeks}}",
+      "month": "↻ carried {n, plural, one {# month} other {# months}}"
     },
     "q": {
       "time": "Time",
