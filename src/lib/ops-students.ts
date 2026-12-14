@@ -67,6 +67,8 @@ export type StudentsData = {
   log: StudentLog[];
   templates: MessageTemplate[];
   settings: BillingSettings;
+  /** `${studentId}|${stage}|${due}` of payment reminders already sent (auto or by hand). */
+  sentReminders: string[];
   stats: {
     month: string;
     collected: number;
@@ -85,6 +87,7 @@ export const emptyStudentsData = (day: string): StudentsData => ({
   log: [],
   templates: [],
   settings: DEFAULT_SETTINGS(day),
+  sentReminders: [],
   stats: { month: day.slice(0, 7), collected: 0, methods: [], kassa: [], reasons: [] },
 });
 
@@ -246,6 +249,13 @@ export async function loadStudentsData(opts: { money?: boolean } = {}): Promise<
     log: [...log],
     templates: [...templates],
     settings: settings[0] ?? DEFAULT_SETTINGS(today),
+    sentReminders: money
+      ? (
+          await sql<{ k: string }[]>`
+            select student_id || '|' || trigger || '|' || due_date::text as k from crm_student_messages
+            where trigger in ('before', 'due', 'late') and due_date >= ${addDaysToKey(today, -60)}::date`.catch(() => [])
+        ).map((r) => r.k)
+      : [],
     stats: {
       month,
       collected: kassa.reduce((a, k) => a + k.amount, 0),
