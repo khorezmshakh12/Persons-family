@@ -25,8 +25,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '@/lib/format-date';
+import { TaskFormError } from './task-leave-error';
 
-export type Assignee = { id: string; first_name: string; last_name: string };
+/** `away`: approved vacation / sick / day off covering today — the picker
+ * marks them «(ta'tilda)»; the server refuses the task anyway. */
+export type Assignee = { id: string; first_name: string; last_name: string; away?: { from: string; to: string } | null };
 
 /** MVP shortcuts for the most common deadlines. */
 const DEADLINE_PRESET_HOURS = [6, 12, 24] as const;
@@ -158,6 +161,7 @@ export function AssignTaskDialog({ assignees, prefill }: { assignees: Assignee[]
                 {assignees.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
                     {a.first_name} {a.last_name}
+                    {a.away ? <span className="text-au-muted"> ({t('onLeaveTag')})</span> : null}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -228,7 +232,7 @@ export function AssignTaskDialog({ assignees, prefill }: { assignees: Assignee[]
             />
             <p className="text-xs text-au-muted">{t('starPenaltyHint')}</p>
           </div>
-          {state?.error &&<p className="text-destructive text-sm">{t(`errors.${state.error}`)}</p>}
+          <TaskFormError state={state} />
           <DialogFooter>
             <Button type="submit" loading={isPending}>
               {isPending ? tCommon('loading') : t('create')}

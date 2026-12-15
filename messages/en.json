@@ -648,7 +648,9 @@
       "underReview": "This task is under review — it can't be changed yet.",
       "uploadFailed": "Could not upload the file. Please try again.",
       "fileTooLarge": "The file is too large (50MB max).",
-      "tooLate": "Can’t take it back — the CEO has already decided."
+      "tooLate": "Can’t take it back — the CEO has already decided.",
+      "assigneeOnLeave": "{name} is on leave {range} — set the deadline on {after} or later, or pick someone else.",
+      "assigneeOnLeaveNow": "{name} is on leave now ({range}) — give the task once they are back ({after}) or pick someone else."
     },
     "deadline": "Deadline",
     "overdue": "Overdue",
@@ -817,7 +819,8 @@
       "stop": "Stop",
       "stopped": "Recurrence stopped",
       "stopFailed": "Could not stop"
-    }
+    },
+    "onLeaveTag": "on leave"
   },
   "companyNews": {
     "title": "Company News",
@@ -2428,7 +2431,9 @@
       "promised": "Promised to pay",
       "no_answer": "No answer",
       "refused": "Won't pay",
-      "other": "Other"
+      "other": "Other",
+      "paid": "Paid",
+      "callback": "Asked to call back"
     },
     "reason": {
       "r0": "Too expensive, can't pay",
@@ -3277,7 +3282,8 @@
       "crumb": "Operations HQ · students, payments, sales, statistics",
       "title": "Operations",
       "activeStu": "{n} active students · ",
-      "openLeads": "{n} open leads"
+      "openLeads": "{n} open leads",
+      "tCalls": "Calls"
     },
     "cm": {
       "title": "Notes",
@@ -3290,6 +3296,201 @@
       "remDate": "⏰ Reminder date",
       "remove": "Remove",
       "cancel": "Cancel"
+    },
+    "ia": {
+      "subNav": "Statistics views",
+      "subGen": "Overview",
+      "subLeads": "Leads",
+      "subMoney": "Money",
+      "less": "Hide details",
+      "moreGen": "More: lead trend, debtors, repeated reasons",
+      "moreHealth": "More: centre health",
+      "studentsMonth": "Student payments",
+      "studentsMonthSub": "{m} · payment discipline, debt age, today’s cash desk"
+    },
+    "leadStats": {
+      "title": "Lead statistics",
+      "periodAria": "Period",
+      "pWeek": "This week",
+      "pMonth": "This month",
+      "p30": "30 days",
+      "p90": "90 days",
+      "waiting": "Leads waiting for a reply now",
+      "waitingSub": "nobody has contacted them yet · {n}",
+      "over24": "Over 24 hours: {n}",
+      "noWaiting": "No lead is waiting — every lead has been contacted.",
+      "hoursAgo": "{n} h",
+      "daysAgo": "{d} d",
+      "showAll": "Show all ({n})",
+      "less": "Hide",
+      "moreWaiting": "{n} more leads in Sales",
+      "median": "Time to first reply (median)",
+      "medianHint": "across {n} leads",
+      "within1h": "Replied within 1 hour",
+      "within1hHint": "{a} / {b} leads",
+      "noSpeed": "No measurable leads yet",
+      "overall": "Overall conversion",
+      "overallHint": "{joined} of {leads} leads became students · lost {lost} · in progress {open}",
+      "min": "{n} min",
+      "hour": "{h} h",
+      "hourMin": "{h} h {m} min",
+      "dayHour": "{d} d {h} h",
+      "funnel": "Funnel",
+      "funnelSub": "how far the period’s leads got",
+      "sNew": "New lead",
+      "sContacted": "Contacted",
+      "sTrial": "Booked a trial",
+      "sJoined": "Enrolled",
+      "fromPrev": "{pct}% of previous",
+      "joinedNoTrial": "{n} enrolled without a trial lesson — the «Enrolled» step % counts only those booked for a trial.",
+      "empty": "No leads in this period",
+      "sources": "Sources",
+      "sourcesSub": "which channel brings students",
+      "colSource": "Source",
+      "colLeads": "Leads",
+      "colTrial": "Trial",
+      "colJoined": "Students",
+      "colConv": "Conv.",
+      "colOwner": "Owner",
+      "colSpeed": "Reply (median)",
+      "lost": "Lost reasons",
+      "lostSub": "{n} in total",
+      "noLost": "No lost leads in this period",
+      "noReason": "No reason given",
+      "owners": "By owner",
+      "ownersSub": "the lead’s current owner",
+      "noOwner": "Unassigned",
+      "noteSpeed": "Reply speed counts leads that came in from {since} on (earlier leads have no recorded first-contact time). {n} leads entered by staff as already contacted are left out.",
+      "noteTrial": "The «Came to trial» step is not shown: trial attendance is not linked to the lead, so the figure cannot be counted reliably.",
+      "noteOwner": "Owner is the lead’s current owner; if a lead was reassigned, its result goes to the new owner."
+    },
+    "calls": {
+      "queue": "Today's queue",
+      "segDebt": "Debtors",
+      "segPlanned": "Planned",
+      "segBroken": "Broken promises",
+      "bAll": "All",
+      "b": {
+        "d30": "30+ days",
+        "d15": "15–30",
+        "d7": "7–14",
+        "d1": "1–6"
+      },
+      "onlyToday": "Due today only",
+      "kNeed": "Calls due today",
+      "kNeedSub": "debt {d} · planned {p} · overdue {b}",
+      "kDone": "Done today",
+      "kDoneSub": "{p}% · {n} left",
+      "kDoneNone": "Nothing planned today",
+      "kKept": "Promises kept",
+      "kKeptSub": "30 days: {k} / {n} promises",
+      "kKeptNone": "No promises came due in 30 days",
+      "kBroken": "Promises overdue",
+      "kBrokenSub": "not paid — call again",
+      "kBrokenNone": "Everyone kept their word",
+      "emptyDebt": "No calls today — all good",
+      "emptyPlanned": "No planned calls in the next 7 days",
+      "emptyBroken": "No overdue promises",
+      "emptyFilter": "Nobody matches this filter",
+      "emptyResults": "No calls logged in the last 30 days",
+      "loadFailed": "Could not load the call list. Refresh the page.",
+      "daysLate": "{n} days overdue",
+      "lateDays": "{n} days late",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "st": {
+        "due": "Call needed",
+        "broken": "Promised {d} — not paid",
+        "plan": "Planned: {d}",
+        "promise": "Promised: {d}",
+        "calledToday": "Called today"
+      },
+      "stPlanned": "Planned",
+      "last": "Last: {d} · {r}",
+      "attempt": "(attempt {n})",
+      "attempts": "Called {n} times",
+      "never": "Not called yet",
+      "noPhone": "no phone",
+      "dial": "Call {p}",
+      "brokenBadge": "Promised {d} · {n} days ago",
+      "promisedOn": "Promise made on {d} ({a})",
+      "write": "Log result",
+      "doneWrite": "Done — log result",
+      "move": "Reschedule",
+      "cancel": "Cancel",
+      "plan": "Schedule",
+      "save": "Save",
+      "saving": "Saving…",
+      "back": "Back",
+      "newDay": "New day",
+      "planDay": "Call day",
+      "qTomorrow": "Tomorrow",
+      "q3": "+3 days",
+      "qWeek": "+1 week",
+      "resultLabel": "Result",
+      "debtNow": "debt {s} UZS",
+      "promiseDay": "Will pay on",
+      "nextDay": "Next call day",
+      "byRule": "by rule",
+      "noNext": "No follow-up call will be planned",
+      "note": "Note",
+      "notePh": "What was said, next step",
+      "planNotePh": "Why to call",
+      "kindLabel": "Call type",
+      "kind": {
+        "debt": "Debt",
+        "attendance": "Attendance",
+        "checkin": "Check-in",
+        "freeze": "Freeze",
+        "other": "Other"
+      },
+      "res": {
+        "paid": "Paid",
+        "promised": "Promised",
+        "no_answer": "No answer",
+        "callback": "Asked to call back",
+        "refused": "Won't pay",
+        "other": "Other"
+      },
+      "f": {
+        "all": "All",
+        "paid": "Paid",
+        "promised": "Promise",
+        "no_answer": "No answer",
+        "refused": "Won't pay",
+        "other": "Other"
+      },
+      "origin": {
+        "manual": "Manual",
+        "promised": "Check after the promised day",
+        "no_answer": "Did not answer",
+        "callback": "Asked to call back"
+      },
+      "results": "Call results",
+      "resultsSub": "{n} in the last 7 days",
+      "weekChart": "Last 7 days: {n} calls by result",
+      "promiseTo": "promised {d}",
+      "nextOn": "next call {d}",
+      "saved": "Result saved",
+      "savedNext": "Result saved · next call: {d}",
+      "undone": "Undone",
+      "moved": "Moved to {d}",
+      "cancelled": "Call cancelled",
+      "planned": "Scheduled: {d}",
+      "callDay": "Call day",
+      "nonePlanned": "No call planned",
+      "lastDone": "Last done: {d} · {b}",
+      "replacesOpen": "The open plan of this type moves to this day",
+      "more": "{n} more",
+      "queueNote": "Most overdue first. Once the debt is paid the student leaves the list on their own. No answer — back on the next working day; a promise — back after the promised day.",
+      "err": {
+        "pickResult": "Pick a result",
+        "pickPromise": "Enter the day they will pay",
+        "badDate": "The date cannot be before today",
+        "planGone": "This plan is already closed — the list was refreshed",
+        "duplicate": "An open plan of this type already exists",
+        "tooOld": "Only your own result can be undone, within 30 minutes"
+      }
     }
   },
   "pay": {
@@ -3830,7 +4031,8 @@
       "anonymousIdea": "An anonymous issue can only be an Idea",
       "notFound": "Issue not found",
       "commentInvalid": "The comment is empty",
-      "other": "Couldn't save, try again"
+      "other": "Couldn't save, try again",
+      "assigneeOnLeave": "This person is on leave on those days — move the deadline past the leave or pick someone else"
     },
     "spanD": "{d} d",
     "spanDH": "{d} d {h} h",
@@ -4187,7 +4389,8 @@
       "sending": "Sending…",
       "send": "Send",
       "dayOff": "day off",
-      "dayOffBadge": "Day off — no daily checklist"
+      "dayOffBadge": "Day off — no daily checklist",
+      "awayDay": "On leave this day — not required"
     },
     "page": {
       "pickRole": "Choose a role",
@@ -4211,7 +4414,20 @@
       "dayOff": "Today is a day off",
       "dayOffSub": "No daily checklist today. Weekly and monthly lists stay open."
     },
-    "dayOff": "Today is a day off — no daily checklist."
+    "dayOff": "Today is a day off — no daily checklist.",
+    "away": {
+      "title": {
+        "vacation": "You are on leave ({r})",
+        "sick": "You are on sick leave ({r})",
+        "day_off": "You have an approved day off ({r})"
+      },
+      "sub": "Checklist, tasks and reports are not required.",
+      "chip": {
+        "vacation": "On leave",
+        "sick": "Sick leave",
+        "day_off": "Day off"
+      }
+    }
   },
   "dash": {
     "rem": {
@@ -5670,6 +5886,7 @@
   "agenix": {
     "open": "Open Agenix",
     "close": "Close",
+    "dragHint": "Drag it to any corner (or use Alt + arrow keys).",
     "newChat": "New chat",
     "levelRead": "read",
     "levelEdit": "edit",

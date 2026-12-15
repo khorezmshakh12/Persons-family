@@ -5,6 +5,8 @@ import { insertStarTransaction } from '@/lib/stars-write';
 import { sendTelegramAs } from '@/lib/telegram';
 import { bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { TASK_OPEN_STATUSES } from '@/lib/task-status';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
+import { tashkentDayKey } from '@/lib/time';
 
 // Auto-apply a task's star_penalty once its deadline has passed while it is
 // still not done. updateTaskStatusAction settles the fine only when the
@@ -56,9 +58,9 @@ async function handle(req: NextRequest): Promise<Response> {
   // Under the old `<> 'done'` predicate every submitted task past its
   // deadline would have been charged within ~15 minutes.
   const rows = await sql<
-    { id: string; star_penalty: number; assigned_to: string; telegram_id: number | null }[]
+    { id: string; star_penalty: number; assigned_to: string; telegram_id: number | null; deadline: Date | string }[]
   >`
-    select t.id, t.star_penalty, t.assigned_to, p.telegram_id
+    select t.id, t.star_penalty, t.assigned_to, p.telegram_id, t.deadline
     from tasks t
     join profiles p on p.id = t.assigned_to
     where t.status in ${sql([...TASK_OPEN_STATUSES])}
@@ -70,8 +72,20 @@ async function handle(req: NextRequest): Promise<Response> {
   let charged = 0;
   let skipped = 0;
   let telegramSent = 0;
+  let onLeave = 0;
+
+  // Muddati tasdiqlangan ta'til / kasallik / ruxsat kuniga tushgan vazifa
+  // uchun jarima yo'q. Stamp qo'yilmaydi: ta'til keyin bekor qilinsa, jarima
+  // keyingi aylanishda baribir qo'llanadi.
+  const dueDay = (t: { deadline: Date | string }) => tashkentDayKey(new Date(t.deadline));
+  const firstDay = rows.reduce((m, t) => (dueDay(t) < m ? dueDay(t) : m), tashkentDayKey());
+  const awayOf = awayTester(await loadAwaySpans(firstDay, tashkentDayKey(), [...new Set(rows.map((t) => t.assigned_to))]));
 
   for (const task of rows) {
+    if (awayOf(task.assigned_to, dueDay(task))) {
+      onLeave += 1;
+      continue;
+    }
     // Stamp + ledger in one transaction: the guarded UPDATE is what makes
     // "settle once" atomic against a concurrent late completion, and the
     // negative star_transactions row must commit or roll back with it.
@@ -140,7 +154,7 @@ async function handle(req: NextRequest): Promise<Response> {
     }
   }
 
-  return NextResponse.json({ ok: true, candidates: rows.length, charged, skipped, telegramSent });
+  return NextResponse.json({ ok: true, candidates: rows.length, charged, skipped, onLeave, telegramSent });
 }
 
 export const GET = withCronLog('task-overdue-penalties', handle);

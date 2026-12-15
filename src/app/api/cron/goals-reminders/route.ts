@@ -4,6 +4,7 @@ import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramAs } from '@/lib/telegram';
 import { tashkentDayKey } from '@/lib/time';
 import { NEXT_LABEL, type GoalScope } from '@/lib/goals';
+import { loadAwaySpans } from '@/lib/leave-days';
 
 // Maqsad muddati eslatmasi (har 15 daqiqada, 07:00–22:45 Toshkent):
 //  - soatli muddat: muddatdan ≤ 60 daqiqa oldin;
@@ -34,12 +35,17 @@ async function handle(req: NextRequest): Promise<Response> {
   const later = clockAt(now + 60 * 60_000);
   const horizon = later < clock ? '23:59' : later;
 
+  // Tasdiqlangan ta'tildagi xodimga eslatma yo'q. Ular claim ham qilinmaydi
+  // (reminded_at bo'sh qoladi): ta'til bekor qilinsa, eslatma qaytadi.
+  const awayIds = [...new Set((await loadAwaySpans(today, today)).map((s) => s.userId))];
+
   // Claim first (reminded_at), then send: two overlapping runs can't double-send.
   const due = await sql<{ id: string; scope: GoalScope; title: string; due_time: string | null; telegram_id: string }[]>`
     update goals g set reminded_at = now()
     from profiles p
     where p.id = g.user_id and p.is_active and p.telegram_id is not null
       and not g.done and g.reminded_at is null and g.due_date = ${today}::date
+      ${awayIds.length ? sql`and g.user_id not in ${sql(awayIds)}` : sql``}
       and ((g.due_time is not null and g.due_time > ${clock} and g.due_time <= ${horizon})
         or (g.due_time is null and ${clock} >= '09:00'))
     returning g.id, g.scope, g.title, g.due_time, p.telegram_id`;

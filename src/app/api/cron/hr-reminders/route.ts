@@ -9,6 +9,7 @@ import { fmtDayKey } from '@/lib/hr-leave';
 import { celebrationPost, celebrationsOn } from '@/lib/hr-celebrations';
 import { broadcastNews } from '@/lib/news-delivery';
 import { bumpSignal } from '@/lib/gcp/firestoreAdmin';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 // HR eslatmalari (har kuni 09:00 Toshkent):
 //  - Roadmap: joriy bosqich muddatiga ≤ 3 kun qolganda va muddat o'tganda
@@ -39,6 +40,10 @@ async function handle(req: NextRequest): Promise<Response> {
   }
   const today = tashkentDayKey();
   const soon = addDaysToKey(today, 3);
+  // Tasdiqlangan ta'til / kasallik / ruxsatdagi xodimni bugun bezovta qilmaymiz.
+  // Roadmap eslatmasi claim qilinmaydi — xodim qaytgach yuboriladi.
+  const awayOf = awayTester(await loadAwaySpans(today, today));
+  const atWork = (ids: string[]) => ids.filter((id) => !awayOf(id, today));
 
   // 1) Roadmap deadlines — the employee's own draft (their working copy).
   const plans = await sql<{ user_id: string; roadmap: GrowthRoadmap | null; stage_state: Record<string, StageReview> | null; reminded: Record<string, string> | null }[]>`
@@ -51,6 +56,7 @@ async function handle(req: NextRequest): Promise<Response> {
     if (!st?.due || st.due > soon) continue;
     const mark = `${st.due}:${st.due < today ? 'late' : 'soon'}`;
     if (g.reminded?.[st.id] === mark) continue;
+    if (awayOf(g.user_id, today)) continue;
     // Claim first so an overlapping run can't double-send.
     const res = await sql`
       update hr_growth set reminded = coalesce(reminded, '{}'::jsonb) || ${sql.json({ [st.id]: mark })}
@@ -74,12 +80,12 @@ async function handle(req: NextRequest): Promise<Response> {
   }, 0);
   if (stages || positions) {
     const parts = [stages && `${stages} ta roadmap bosqichi`, positions && `${positions} ta lavozim so‘rovi`].filter(Boolean).join(', ');
-    await notifyUsers('goals', await holders(['ceo']), `🗂 HR: ${parts} tasdiqingizni kutmoqda.`, { href: stages ? '/hr?tab=growth' : '/hr?tab=roadmap' }).catch(() => {});
+    await notifyUsers('goals', atWork(await holders(['ceo'])), `🗂 HR: ${parts} tasdiqingizni kutmoqda.`, { href: stages ? '/hr?tab=growth' : '/hr?tab=roadmap' }).catch(() => {});
   }
   const [{ leave }] = await sql<{ leave: number }[]>`
     select count(*)::int as leave from leave_requests where status = 'pending' and created_at < now() - interval '1 day'`;
   if (leave) {
-    await notifyUsers('task', await holders(CAP_ROLES['leave.review']), `🌴 HR: ${leave} ta ta’til so‘rovi 1 kundan beri javob kutmoqda.`, { href: '/hr?tab=leave' }).catch(() => {});
+    await notifyUsers('task', atWork(await holders(CAP_ROLES['leave.review'])), `🌴 HR: ${leave} ta ta’til so‘rovi 1 kundan beri javob kutmoqda.`, { href: '/hr?tab=leave' }).catch(() => {});
   }
 
   // 3) Birthdays and work anniversaries → one Jamoa hayoti post a day
@@ -118,6 +124,7 @@ async function handle(req: NextRequest): Promise<Response> {
     returning o.lead_id, o.staff_id, trim(concat(s.first_name, ' ', s.last_name)) as name`;
   const pairs = new Map(due.map((d) => [`${d.lead_id}:${d.staff_id}`, d]));
   for (const d of pairs.values()) {
+    if (awayOf(d.lead_id, today)) continue;
     await notifyUsers('task', [d.lead_id], `🗓 Bugun ${d.name} bilan 1:1 suhbat rejalashtirilgan.`, { href: `/profile/${d.staff_id}?tab=people` }).catch(() => {});
   }
 

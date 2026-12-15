@@ -353,6 +353,7 @@ export async function applyCorePatch(me: Profile, patch: Json, prevTasks: CoreTa
 const TASK_ERR: Record<string, string> = {
   forbidden: "Bu amal uchun ruxsat yo'q (vazifani faqat CEO beradi/tasdiqlaydi)",
   sessionExpired: 'Sessiya tugagan — qayta kiring',
+  assigneeOnLeave: "Xodim shu kunlarda ta'tilda — muddatni ta'tildan keyinga qo'ying",
 };
 
 async function syncTasks(next: CoreTask[], prev: CoreTask[], taskPr: Record<string, string>, byKey: Record<string, string>) {

@@ -648,7 +648,9 @@
       "underReview": "Bu vazifa tekshiruvda — hozircha o'zgartirib bo'lmaydi.",
       "uploadFailed": "Faylni yuklab bo'lmadi. Qayta urinib ko'ring.",
       "fileTooLarge": "Fayl juda katta (50MB dan oshmasligi kerak).",
-      "tooLate": "Bekor qilib bo'lmaydi — CEO allaqachon qaror qildi."
+      "tooLate": "Bekor qilib bo'lmaydi — CEO allaqachon qaror qildi.",
+      "assigneeOnLeave": "{name} {range} ta'tilda — muddatni {after}dan boshlab qo'ying yoki boshqa xodimni tanlang.",
+      "assigneeOnLeaveNow": "{name} hozir ta'tilda ({range}) — vazifani u qaytgach ({after}) bering yoki boshqa xodimni tanlang."
     },
     "deadline": "Muddat",
     "overdue": "Muddati o'tgan",
@@ -817,7 +819,8 @@
       "stop": "To‘xtatish",
       "stopped": "Takrorlash to‘xtatildi",
       "stopFailed": "To‘xtatib bo‘lmadi"
-    }
+    },
+    "onLeaveTag": "ta'tilda"
   },
   "companyNews": {
     "title": "Kompaniya Yangiliklari",
@@ -2428,7 +2431,9 @@
       "promised": "To‘lashga va’da berdi",
       "no_answer": "Javob bermadi",
       "refused": "To‘lamaydi",
-      "other": "Boshqa"
+      "other": "Boshqa",
+      "paid": "To‘ladi",
+      "callback": "Qayta qo‘ng‘iroq so‘radi"
     },
     "reason": {
       "r0": "Qimmat, to‘lay olmayapti",
@@ -3277,7 +3282,8 @@
       "crumb": "Operatsiya HQ · o‘quvchilar, to‘lovlar, sotuv, statistika",
       "title": "Operatsiya",
       "activeStu": "{n} faol o‘quvchi · ",
-      "openLeads": "{n} ochiq lid"
+      "openLeads": "{n} ochiq lid",
+      "tCalls": "Qo‘ng‘iroqlar"
     },
     "cm": {
       "title": "Izohlar",
@@ -3290,6 +3296,201 @@
       "remDate": "⏰ Eslatma sanasi",
       "remove": "Olib tashlash",
       "cancel": "Bekor"
+    },
+    "ia": {
+      "subNav": "Statistika bo‘limlari",
+      "subGen": "Umumiy",
+      "subLeads": "Lidlar",
+      "subMoney": "Moliya",
+      "less": "Yopish",
+      "moreGen": "Batafsil: lidlar trendi, qarzdorlar, takrorlanuvchi sabablar",
+      "moreHealth": "Batafsil: markaz holati",
+      "studentsMonth": "O‘quvchilar to‘lovi",
+      "studentsMonthSub": "{m} · to‘lov intizomi, qarz muddati, bugungi kassa"
+    },
+    "leadStats": {
+      "title": "Lid statistikasi",
+      "periodAria": "Davr",
+      "pWeek": "Bu hafta",
+      "pMonth": "Bu oy",
+      "p30": "30 kun",
+      "p90": "90 kun",
+      "waiting": "Hozir javob kutayotgan lidlar",
+      "waitingSub": "hali hech kim bog‘lanmagan · {n} ta",
+      "over24": "24 soatdan oshgani: {n}",
+      "noWaiting": "Javob kutayotgan lid yo‘q — hammasi bilan bog‘lanilgan.",
+      "hoursAgo": "{n} soat",
+      "daysAgo": "{d} kun",
+      "showAll": "Hammasini ko‘rsatish ({n})",
+      "less": "Yopish",
+      "moreWaiting": "Yana {n} ta lid Sales bo‘limida",
+      "median": "Birinchi javobgacha (mediana)",
+      "medianHint": "{n} ta lid bo‘yicha",
+      "within1h": "1 soat ichida javob berildi",
+      "within1hHint": "{a} / {b} lid",
+      "noSpeed": "Hali o‘lchanadigan lid yo‘q",
+      "overall": "Umumiy konversiya",
+      "overallHint": "{leads} liddan {joined} tasi o‘quvchi bo‘ldi · rad etdi {lost} · jarayonda {open}",
+      "min": "{n} daq",
+      "hour": "{h} soat",
+      "hourMin": "{h} soat {m} daq",
+      "dayHour": "{d} kun {h} soat",
+      "funnel": "Voronka",
+      "funnelSub": "davrda kelgan lidlar qaysi bosqichgacha yetdi",
+      "sNew": "Yangi lid",
+      "sContacted": "Bog‘lanildi",
+      "sTrial": "Sinovga yozildi",
+      "sJoined": "O‘qishga yozildi",
+      "fromPrev": "oldingidan {pct}%",
+      "joinedNoTrial": "{n} tasi sinov darsisiz yozildi — «O‘qishga yozildi» foizi faqat sinovga yozilganlardan hisoblandi.",
+      "empty": "Bu davrda lid kelmagan",
+      "sources": "Manbalar",
+      "sourcesSub": "qaysi kanal o‘quvchi olib keladi",
+      "colSource": "Manba",
+      "colLeads": "Lid",
+      "colTrial": "Sinov",
+      "colJoined": "O‘quvchi",
+      "colConv": "Konv.",
+      "colOwner": "Mas’ul",
+      "colSpeed": "Javob (mediana)",
+      "lost": "Rad etish sabablari",
+      "lostSub": "jami {n} ta",
+      "noLost": "Bu davrda rad etgan lid yo‘q",
+      "noReason": "Sabab yozilmagan",
+      "owners": "Mas’ullar bo‘yicha",
+      "ownersSub": "lidning hozirgi mas’uli",
+      "noOwner": "Biriktirilmagan",
+      "noteSpeed": "Javob tezligi {since} dan keyin kelgan lidlar bo‘yicha hisoblanadi (undan oldingilarning birinchi aloqa vaqti yozilmagan). Xodim o‘zi kiritgan, darhol bog‘lanilgan {n} ta lid tezlikka qo‘shilmadi.",
+      "noteTrial": "«Sinovga keldi» bosqichi ko‘rsatilmaydi: sinov darsiga kelish lid bilan bog‘lanmaydi, shuning uchun bu raqamni ishonchli hisoblab bo‘lmaydi.",
+      "noteOwner": "Mas’ul — lidning hozirgi mas’ul xodimi; lid boshqasiga o‘tkazilgan bo‘lsa, natija yangi mas’ulga yoziladi."
+    },
+    "calls": {
+      "queue": "Bugungi navbat",
+      "segDebt": "Qarzdorlar",
+      "segPlanned": "Rejali",
+      "segBroken": "Va’da o‘tdi",
+      "bAll": "Hammasi",
+      "b": {
+        "d30": "30+ kun",
+        "d15": "15–30",
+        "d7": "7–14",
+        "d1": "1–6"
+      },
+      "onlyToday": "Faqat bugun kerak",
+      "kNeed": "Bugun qo‘ng‘iroq kerak",
+      "kNeedSub": "qarz {d} · rejali {p} · kechikkan {b}",
+      "kDone": "Bugun qilindi",
+      "kDoneSub": "{p}% · {n} ta qoldi",
+      "kDoneNone": "Bugun reja yo‘q",
+      "kKept": "Va’da bajarildi",
+      "kKeptSub": "30 kun: {k} / {n} ta va’da",
+      "kKeptNone": "30 kunda muddati kelgan va’da yo‘q",
+      "kBroken": "Va’da muddati o‘tdi",
+      "kBrokenSub": "to‘lamadi — qayta qo‘ng‘iroq qiling",
+      "kBrokenNone": "Hamma va’dasida turibdi",
+      "emptyDebt": "Bugun qo‘ng‘iroq yo‘q — hammasi joyida",
+      "emptyPlanned": "Yaqin 7 kunda rejali qo‘ng‘iroq yo‘q",
+      "emptyBroken": "Muddati o‘tgan va’da yo‘q",
+      "emptyFilter": "Bu filtrda hech kim yo‘q",
+      "emptyResults": "Oxirgi 30 kunda qo‘ng‘iroq yozilmagan",
+      "loadFailed": "Qo‘ng‘iroqlar ro‘yxatini yuklab bo‘lmadi. Sahifani yangilang.",
+      "daysLate": "{n} kun kechikdi",
+      "lateDays": "{n} kun kechikdi",
+      "today": "Bugun",
+      "tomorrow": "Ertaga",
+      "st": {
+        "due": "Qo‘ng‘iroq qilish kerak",
+        "broken": "Va’da {d} — to‘lamadi",
+        "plan": "Reja: {d}",
+        "promise": "Va’da: {d}",
+        "calledToday": "Bugun qilindi"
+      },
+      "stPlanned": "Rejalashtirilgan",
+      "last": "Oxirgi: {d} · {r}",
+      "attempt": "({n}-urinish)",
+      "attempts": "{n} marta qo‘ng‘iroq qilingan",
+      "never": "Qo‘ng‘iroq qilinmagan",
+      "noPhone": "telefon yo‘q",
+      "dial": "Qo‘ng‘iroq qilish: {p}",
+      "brokenBadge": "Va’da {d} · {n} kun o‘tdi",
+      "promisedOn": "{d} kuni va’da berilgan ({a})",
+      "write": "Natijani yozish",
+      "doneWrite": "Qilindi — natija yozish",
+      "move": "Ko‘chirish",
+      "cancel": "Bekor qilish",
+      "plan": "Rejalashtirish",
+      "save": "Saqlash",
+      "saving": "Saqlanmoqda…",
+      "back": "Orqaga",
+      "newDay": "Yangi kun",
+      "planDay": "Qo‘ng‘iroq kuni",
+      "qTomorrow": "Ertaga",
+      "q3": "+3 kun",
+      "qWeek": "+1 hafta",
+      "resultLabel": "Natija",
+      "debtNow": "qarz {s} so‘m",
+      "promiseDay": "Qachon to‘laydi",
+      "nextDay": "Keyingi qo‘ng‘iroq kuni",
+      "byRule": "qoida bo‘yicha",
+      "noNext": "Keyingi qo‘ng‘iroq rejalashtirilmaydi",
+      "note": "Izoh",
+      "notePh": "Nima deyildi, keyingi qadam",
+      "planNotePh": "Nima uchun qo‘ng‘iroq qilinadi",
+      "kindLabel": "Qo‘ng‘iroq turi",
+      "kind": {
+        "debt": "Qarz",
+        "attendance": "Davomat",
+        "checkin": "Holidan xabar",
+        "freeze": "Muzlatish",
+        "other": "Boshqa"
+      },
+      "res": {
+        "paid": "To‘ladi",
+        "promised": "Va’da berdi",
+        "no_answer": "Javob bermadi",
+        "callback": "Qayta qo‘ng‘iroq so‘radi",
+        "refused": "To‘lamaydi",
+        "other": "Boshqa"
+      },
+      "f": {
+        "all": "Hammasi",
+        "paid": "To‘ladi",
+        "promised": "Va’da",
+        "no_answer": "Javobsiz",
+        "refused": "To‘lamaydi",
+        "other": "Boshqa"
+      },
+      "origin": {
+        "manual": "Qo‘lda",
+        "promised": "Va’da kunidan keyin tekshirish",
+        "no_answer": "Javob bermagan edi",
+        "callback": "Qayta qo‘ng‘iroq so‘ragan"
+      },
+      "results": "Qo‘ng‘iroq natijalari",
+      "resultsSub": "oxirgi 7 kunda {n} ta",
+      "weekChart": "Oxirgi 7 kun: {n} ta qo‘ng‘iroq natijalari bo‘yicha",
+      "promiseTo": "va’da {d}",
+      "nextOn": "keyingi qo‘ng‘iroq {d}",
+      "saved": "Natija yozildi",
+      "savedNext": "Natija yozildi · keyingi qo‘ng‘iroq: {d}",
+      "undone": "Qaytarildi",
+      "moved": "Ko‘chirildi: {d}",
+      "cancelled": "Qo‘ng‘iroq bekor qilindi",
+      "planned": "Rejalashtirildi: {d}",
+      "callDay": "Qo‘ng‘iroq kuni",
+      "nonePlanned": "Rejali qo‘ng‘iroq yo‘q",
+      "lastDone": "Oxirgi bajarilgan: {d} · {b}",
+      "replacesOpen": "Bu turdagi ochiq reja shu kunga ko‘chiriladi",
+      "more": "Yana {n} ta",
+      "queueNote": "Eng ko‘p kechikkanlar tepada. Qarz to‘lansa, o‘quvchi ro‘yxatdan o‘zi chiqadi. Javob bermasa — keyingi ish kuni, va’da bersa — va’da kunidan keyin yana navbatga tushadi.",
+      "err": {
+        "pickResult": "Natijani tanlang",
+        "pickPromise": "Qachon to‘lashini kiriting",
+        "badDate": "Sana bugundan oldin bo‘lishi mumkin emas",
+        "planGone": "Bu reja allaqachon yopilgan — ro‘yxat yangilandi",
+        "duplicate": "Bu turdagi ochiq reja allaqachon bor",
+        "tooOld": "Faqat o‘zingiz yozgan natijani 30 daqiqa ichida qaytarish mumkin"
+      }
     }
   },
   "pay": {
@@ -3830,7 +4031,8 @@
       "anonymousIdea": "Anonim murojaat faqat «Taklif» bo‘lib qoladi",
       "notFound": "Murojaat topilmadi",
       "commentInvalid": "Izoh bo‘sh",
-      "other": "Saqlab bo‘lmadi, qayta urinib ko‘ring"
+      "other": "Saqlab bo‘lmadi, qayta urinib ko‘ring",
+      "assigneeOnLeave": "Bu xodim o‘sha kunlari ta‘tilda — muddatni ta‘tildan keyinga qo‘ying yoki boshqa xodimni tanlang"
     },
     "spanD": "{d} kun",
     "spanDH": "{d} kun {h} soat",
@@ -4187,7 +4389,8 @@
       "sending": "Yuborilmoqda…",
       "send": "Yuborish",
       "dayOff": "dam olish",
-      "dayOffBadge": "Dam olish kuni — kunlik checklist so‘ralmaydi"
+      "dayOffBadge": "Dam olish kuni — kunlik checklist so‘ralmaydi",
+      "awayDay": "Bu kuni ta‘tilda — talab qilinmaydi"
     },
     "page": {
       "pickRole": "Rolni tanlang",
@@ -4211,7 +4414,20 @@
       "dayOff": "Bugun dam olish kuni",
       "dayOffSub": "Kunlik checklist talab qilinmaydi. Haftalik va oylik ro‘yxat ochiq."
     },
-    "dayOff": "Bugun dam olish kuni — kunlik checklist talab qilinmaydi."
+    "dayOff": "Bugun dam olish kuni — kunlik checklist talab qilinmaydi.",
+    "away": {
+      "title": {
+        "vacation": "Siz ta‘tildasiz ({r})",
+        "sick": "Siz kasallik ta‘tilidasiz ({r})",
+        "day_off": "Sizga ruxsat berilgan ({r})"
+      },
+      "sub": "Checklist, vazifalar va hisobotlar talab qilinmaydi.",
+      "chip": {
+        "vacation": "Ta‘tilda",
+        "sick": "Kasallikda",
+        "day_off": "Ruxsatda"
+      }
+    }
   },
   "dash": {
     "rem": {
@@ -5670,6 +5886,7 @@
   "agenix": {
     "open": "Agenix'ni ochish",
     "close": "Yopish",
+    "dragHint": "Sudrab istalgan burchakka qo'yish mumkin (yoki Alt + strelka tugmalari).",
     "newChat": "Yangi suhbat",
     "levelRead": "o‘qish",
     "levelEdit": "tahrir",

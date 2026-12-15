@@ -34,9 +34,11 @@ import { loadBpointGoals } from '@/lib/bpoint-data';
 import {
   recordPaymentAction, updatePaymentAction, cancelPaymentAction, listPaymentsAction, manualChargeAction, cancelChargeAction,
   getOpenChargeAction, fixStudentBalanceAction, shiftPayDateAction, pauseBillingAction, updateStudentTermsAction,
-  markPaidElsewhereAction, freezeStudentAction, archiveStudentAction, restoreStudentAction, sendStudentMessageAction, logDebtCallAction,
+  markPaidElsewhereAction, freezeStudentAction, archiveStudentAction, restoreStudentAction, sendStudentMessageAction,
 } from '@/lib/actions/students';
 import { addStudentNoteAction, getStudentNotesAction } from '@/lib/actions/student-notes';
+import { logCallAction, planCallAction } from '@/lib/actions/ops-calls';
+import { CALL_KINDS, CALL_RESULTS, type CallKind, type CallResult } from '@/lib/ops-calls-rules';
 import { createLeadAction, moveLeadAction, convertLeadAction, sendLeadMessageAction, archiveLeadAction } from '@/lib/actions/sales';
 import { loadSalesData } from '@/lib/ops-sales';
 import { randomUUID } from 'node:crypto';
@@ -83,7 +85,13 @@ const isMonth = (s: string) => /^\d{4}-\d{2}$/.test(s);
 const name = (f?: string | null, l?: string | null) => `${f ?? ''} ${l ?? ''}`.trim();
 
 function ok<T>(r: T): T {
-  if (r && typeof r === 'object' && 'error' in r && (r as { error?: unknown }).error) throw new ToolError(String((r as { error: unknown }).error));
+  if (r && typeof r === 'object' && 'error' in r && (r as { error?: unknown }).error) {
+    // A task for someone on approved leave: say who and until when, so the
+    // AI can move the deadline or pick someone else.
+    const leave = (r as { leave?: { name: string; from: string; to: string } }).leave;
+    if (leave) throw new ToolError(`assigneeOnLeave: ${leave.name} is on approved leave ${leave.from}..${leave.to} (not at work) — set the deadline after ${leave.to} or give it to someone else`);
+    throw new ToolError(String((r as { error: unknown }).error));
+  }
   return r;
 }
 function form(o: Record<string, string | undefined>): FormData {
@@ -834,12 +842,39 @@ export const CEO_TOOLS: CeoTool[] = [
   },
   {
     name: 'log_debt_call',
-    description: 'Log a call to a debtor: result (promised / no_answer / refused / other), promised day, note.',
+    description:
+      'Log a call to a student or parent. kind: debt (default) / attendance / checkin / freeze / other. result: paid / promised / no_answer / callback / refused / other (non-debt calls: no_answer / callback / other). promisedDate = the day they promise to pay; nextCallDay = when to call again (left empty: promise → the working day after it, no_answer / callback → next working day). Closes the open planned call of that kind.',
     write: true,
-    input: { type: 'object', properties: { studentId: { type: 'string' }, result: { type: 'string', enum: ['promised', 'no_answer', 'refused', 'other'] }, promisedDate: { type: 'string' }, note: { type: 'string' } }, required: ['studentId', 'result'] },
+    input: {
+      type: 'object',
+      properties: {
+        studentId: { type: 'string' },
+        kind: { type: 'string', enum: [...CALL_KINDS] },
+        result: { type: 'string', enum: [...CALL_RESULTS] },
+        promisedDate: { type: 'string', description: 'YYYY-MM-DD' },
+        nextCallDay: { type: 'string', description: 'YYYY-MM-DD, optional' },
+        note: { type: 'string' },
+      },
+      required: ['studentId', 'result'],
+    },
     run: async (a) => {
-      const r = ['promised', 'no_answer', 'refused', 'other'].includes(str(a.result)) ? str(a.result) : 'other';
-      return ok(await logDebtCallAction({ studentId: sid(a.studentId), result: r as 'other', promisedDate: dayOr(a.promisedDate, null), note: str(a.note, 500) }));
+      const r = (CALL_RESULTS as readonly string[]).includes(str(a.result)) ? (str(a.result) as CallResult) : 'other';
+      const k = (CALL_KINDS as readonly string[]).includes(str(a.kind)) ? (str(a.kind) as CallKind) : 'debt';
+      return ok(await logCallAction({ studentId: sid(a.studentId), kind: k, result: r, promisedDate: dayOr(a.promisedDate, null), nextCallDay: dayOr(a.nextCallDay, null), note: str(a.note, 500) }));
+    },
+  },
+  {
+    name: 'plan_call',
+    description: 'Plan a call to a student (or move the open planned call of that kind) for a day: today or later.',
+    write: true,
+    input: {
+      type: 'object',
+      properties: { studentId: { type: 'string' }, kind: { type: 'string', enum: [...CALL_KINDS] }, dueDay: { type: 'string', description: 'YYYY-MM-DD' }, note: { type: 'string' } },
+      required: ['studentId', 'dueDay'],
+    },
+    run: async (a) => {
+      const k = (CALL_KINDS as readonly string[]).includes(str(a.kind)) ? (str(a.kind) as CallKind) : 'debt';
+      return ok(await planCallAction({ studentId: sid(a.studentId), kind: k, dueDay: str(a.dueDay, 10), note: str(a.note, 300) }));
     },
   },
   {

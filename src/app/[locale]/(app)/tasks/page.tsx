@@ -10,6 +10,8 @@ import { TaskStats } from '@/components/tasks/task-stats';
 import { MarkTasksSeen } from '@/components/tasks/mark-tasks-seen';
 import { BgVideo } from '@/components/motion/bg-video';
 import { RecurringTasks, type Recurrence } from '@/components/tasks/recurring-tasks';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
+import { tashkentDayKey } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +33,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   // per-employee and shown to everyone: getTaskStatsAction scopes every
   // query to `assigned_to = <caller>`, so each person only ever sees their
   // own numbers and there is nothing here to role-gate.
-  const [taskRows, archive, assignees, taskStats] = await Promise.all([
+  const today = tashkentDayKey();
+  const [taskRows, archive, people, taskStats, awaySpans] = await Promise.all([
     getVisibleTasksAction(),
     getMonthlyTaskArchiveAction(),
     sql<{ id: string; first_name: string; last_name: string }[]>`
@@ -41,7 +44,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       order by first_name asc
     `,
     getTaskStatsAction(),
+    loadAwaySpans(today, today),
   ]);
+  // Ta'tildagi xodimlar tanlashda «(ta'tilda)» bilan belgilanadi.
+  const awayOf = awayTester(awaySpans);
+  const assignees = people.map((p) => {
+    const span = awayOf(p.id, today);
+    return { ...p, away: span ? { from: span.from, to: span.to } : null };
+  });
 
   // Mirrors TaskBoard's own toTask() derivation exactly — this is just the
   // initial server-rendered snapshot, TaskBoard re-derives the same shape

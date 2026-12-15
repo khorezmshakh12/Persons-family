@@ -905,40 +905,112 @@ html[data-app='pwa'] .app-header {
 }
 
 /* ---------------------------------------------------------------------------
-   Agenix — the AI assistant in the bottom-right corner (components/agenix).
+   Agenix — the AI assistant (components/agenix). It rests in one of the four
+   corners (data-corner="tl|tr|bl|br" on .agenix-dock and .agenix-panel); the
+   person drags it there and the choice is kept per device. Resting positions
+   are pure CSS so resize/rotation keep it in its corner; JS only moves it with
+   a transform while dragging and snapping.
    The brand green comes from the Agenix logo, so it is fixed across themes.
 --------------------------------------------------------------------------- */
 :root {
   --agenix-green: #8ee000;
   --agenix-gap: 20px;
+  --agenix-size: 56px;
+  /* Button + the space between it and the panel. */
+  --agenix-stack: calc(var(--agenix-size) + 12px);
+  /* Corner insets: top corners sit below the sticky header (62px mobile,
+     76px desktop); left corners clear the 244px desktop sidebar; bottom
+     corners clear the app tab bar (below). */
+  --agenix-top: calc(62px + var(--agenix-gap));
+  --agenix-bottom: calc(var(--agenix-gap) + env(safe-area-inset-bottom, 0px));
+  --agenix-left: calc(var(--agenix-gap) + env(safe-area-inset-left, 0px));
+  --agenix-right: calc(var(--agenix-gap) + env(safe-area-inset-right, 0px));
 }
-.agenix-fab {
-  right: var(--agenix-gap);
-  bottom: var(--agenix-gap);
-}
-.agenix-panel {
-  right: var(--agenix-gap);
-  bottom: calc(var(--agenix-gap) + 56px + 12px);
-  width: min(408px, calc(100vw - 2 * var(--agenix-gap)));
-  height: min(640px, calc(100dvh - 56px - 3 * var(--agenix-gap) - 12px));
+@media (min-width: 960px) {
+  :root {
+    --agenix-top: calc(76px + var(--agenix-gap));
+    --agenix-left: calc(244px + var(--agenix-gap));
+  }
 }
 @media (max-width: 959.98px) {
-  html[data-app] .agenix-fab {
-    bottom: calc(var(--app-tabbar-h) + var(--app-safe-bottom) + 12px);
+  html[data-app] {
+    --agenix-bottom: calc(var(--app-tabbar-h) + var(--app-safe-bottom) + 12px);
   }
-  html[data-app] .agenix-panel {
-    bottom: calc(var(--app-tabbar-h) + var(--app-safe-bottom) + 12px + 56px + 10px);
-    height: min(640px, calc(100dvh - var(--app-tabbar-h) - var(--app-safe-bottom) - 56px - 44px));
+  html[data-app='pwa'] {
+    --agenix-top: calc(62px + env(safe-area-inset-top, 0px) + var(--agenix-gap));
   }
 }
 @media (max-width: 520px) {
   :root {
     --agenix-gap: 14px;
   }
-  .agenix-panel {
+}
+
+.agenix-dock {
+  position: fixed;
+  z-index: 56;
+  width: var(--agenix-size);
+  height: var(--agenix-size);
+  transition: opacity 0.2s ease;
+  will-change: transform;
+}
+/* Hidden until the stored corner is known (one frame after hydration). */
+.agenix-dock:not([data-ready]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.agenix-dock[data-corner='tr'],
+.agenix-dock[data-corner='br'] { right: var(--agenix-right); }
+.agenix-dock[data-corner='tl'],
+.agenix-dock[data-corner='bl'] { left: var(--agenix-left); }
+.agenix-dock[data-corner='bl'],
+.agenix-dock[data-corner='br'] { bottom: var(--agenix-bottom); }
+.agenix-dock[data-corner='tl'],
+.agenix-dock[data-corner='tr'] { top: var(--agenix-top); }
+/* Drag only on the button: the page still scrolls everywhere else. */
+.agenix-fab {
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.agenix-dock[data-dragging] .agenix-fab {
+  cursor: grabbing;
+  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.6);
+}
+
+.agenix-panel {
+  width: min(408px, calc(100vw - 2 * var(--agenix-gap)));
+}
+.agenix-panel[data-corner='tr'],
+.agenix-panel[data-corner='br'] { right: var(--agenix-right); }
+.agenix-panel[data-corner='tl'],
+.agenix-panel[data-corner='bl'] { left: var(--agenix-left); }
+.agenix-panel[data-corner='bl'],
+.agenix-panel[data-corner='br'] {
+  bottom: calc(var(--agenix-bottom) + var(--agenix-stack));
+  height: min(640px, calc(100dvh - var(--agenix-bottom) - var(--agenix-stack) - var(--agenix-gap)));
+}
+.agenix-panel[data-corner='tl'],
+.agenix-panel[data-corner='tr'] {
+  top: calc(var(--agenix-top) + var(--agenix-stack));
+  height: min(640px, calc(100dvh - var(--agenix-top) - var(--agenix-stack) - var(--agenix-bottom)));
+}
+/* While the button is carried away, the panel steps back. */
+.agenix-panel[data-dragging] {
+  opacity: 0.35 !important;
+  pointer-events: none;
+}
+@media (max-width: 520px) {
+  .agenix-panel[data-corner] {
+    left: 8px;
     right: 8px;
-    width: calc(100vw - 16px);
+    width: auto;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agenix-dock { transition: none !important; }
 }
 .agenix-halo {
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--agenix-green) 55%, transparent);

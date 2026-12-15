@@ -4,6 +4,7 @@ import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
 import { bumpSignal } from '@/lib/gcp/firestoreAdmin';
 import { groupDayStatus } from '@/lib/lesson-plan-status';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 // A run that's this far behind (e.g. the cron was broken for weeks) only
 // catches up this many most-recent days rather than replaying the whole gap
@@ -169,6 +170,11 @@ async function checkOneDay(dateKey: string, recipientChatIds: (number | null)[])
     lessonsByGroup.set(lesson.group_id, bucket);
   }
 
+  // Tasdiqlangan ta'til / kasallik / ruxsatdagi ustozdan o'sha kun uchun
+  // lesson plan talab qilinmaydi: «Ta'tilda» qatorida, kamchilik emas.
+  const awayOf = awayTester(await loadAwaySpans(dateKey, dateKey));
+  const awayTeachers = new Map<string, string>();
+
   type GroupStatus = { groupName: string; status: 'complete' | 'missing' | 'incomplete' };
   const daily: { date_key: string; group_id: string; teacher_id: string; status: string }[] = [];
   const byTeacher = new Map<string, { teacherName: string; groups: GroupStatus[] }>();
@@ -188,6 +194,12 @@ async function checkOneDay(dateKey: string, recipientChatIds: (number | null)[])
     // written at all), which understates the gap.
     // One shared definition with the UI's completeness rings (lib/lesson-plan-status).
     const status: GroupStatus['status'] = groupDayStatus(groupLessons);
+
+    if (group.teacher_id && awayOf(group.teacher_id, dateKey) && status !== 'complete') {
+      const who = group.teacher_first_name ? `${group.teacher_first_name} ${group.teacher_last_name}` : "Noma'lum";
+      awayTeachers.set(group.teacher_id, who);
+      continue;
+    }
 
     // Snapshot for the Intizom grid — the status as of the deadline.
     daily.push({ date_key: dateKey, group_id: group.id, teacher_id: group.teacher_id, status });
@@ -247,6 +259,9 @@ async function checkOneDay(dateKey: string, recipientChatIds: (number | null)[])
   if (incompleteTeachers === 0) {
     telegramLines.push('', "✅ Barcha ustozlar kunlik lesson planlarini to'liq yozishgan.");
   }
+  if (awayTeachers.size > 0) {
+    telegramLines.push('', `🌴 <b>Ta‘tilda</b> (talab qilinmaydi): ${escapeTelegramText([...awayTeachers.values()].join(', '))}`);
+  }
   const telegramText = telegramLines.join('\n');
 
   await sendTelegramManyAs('lesson', recipientChatIds, telegramText);
@@ -259,7 +274,7 @@ async function checkOneDay(dateKey: string, recipientChatIds: (number | null)[])
     await bumpSignal('board_signals/lesson_plan_alerts');
   }
 
-  return { checkedGroups: groups.length, incompleteTeachers };
+  return { checkedGroups: groups.length, incompleteTeachers, onLeave: awayTeachers.size };
 }
 
 export const GET = withCronLog('lesson-plan-check', handle);

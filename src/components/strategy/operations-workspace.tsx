@@ -2,15 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BarChart3, KanbanSquare, Users, Wallet } from 'lucide-react';
+import { BarChart3, KanbanSquare, Phone, Users, Wallet } from 'lucide-react';
 import { SectionHead, SuiteShell, SuiteTabs, playSound, type PaletteItem } from './suite-shell';
 import type { StudentsData } from '@/lib/ops-students';
 import type { OpsStatsData } from '@/lib/ops-stats';
 import type { SalesData } from '@/lib/ops-sales';
+import type { LeadStatsData } from '@/lib/ops-lead-stats';
+import type { CallsData } from '@/lib/ops-calls-rules';
 import { OpsStudents } from './ops-students';
 import { OpsStats } from './ops-stats';
 import { OpsPayments } from './ops-payments';
 import { OpsSales } from './ops-sales';
+import { OpsCallsTab } from './ops-calls-tab';
 import './strategy.css';
 import './suite.css';
 
@@ -34,29 +37,37 @@ export type OpsData = {
   stats: OpsStatsData;
   /** Sales: the CRM leads as a kanban. */
   sales: SalesData;
+  /** Statistika › Lidlar: funnel, sources, speed (empty without statsPeople). */
+  leads: LeadStatsData;
+  /** Qo'ng'iroqlar: debt queue, planned calls, broken promises, results. */
+  calls: CallsData;
 };
 
-// Operation HQ (2026-10-23): Statistika (kunlik · haftalik · oylik), O'quvchilar, To'lovlar (2026-10-28), Sales.
-type Tab = 'ov' | 'stu' | 'pay' | 'sales';
+// Operation HQ (2026-10-23): Statistika (kunlik · haftalik · oylik), O'quvchilar, To'lovlar (2026-10-28), Sales;
+// Qo'ng'iroqlar (2026-12-15): call queue, results and the Telegram reminder queue.
+type Tab = 'ov' | 'stu' | 'calls' | 'pay' | 'sales';
 const TABS: { v: Tab; n: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { v: 'ov', n: 'tOv', Icon: BarChart3 },
   { v: 'stu', n: 'tStu', Icon: Users },
+  { v: 'calls', n: 'tCalls', Icon: Phone },
   { v: 'pay', n: 'tPay', Icon: Wallet },
   { v: 'sales', n: 'tSales', Icon: KanbanSquare },
 ];
 const KEY = 'persons-ops-tab';
 // Module-level so each reference is stable: Statistika follows the two
-// Section access functions, To'lovlar the money gate (Sales manager has neither).
+// Section access functions, To'lovlar the money gate (Sales manager has neither),
+// Qo'ng'iroqlar whether the page passed a calls view.
 const TAB_SETS = new Map<string, typeof TABS>();
-const tabsFor = (stats: boolean, pay: boolean) => {
-  const k = `${stats}:${pay}`;
-  if (!TAB_SETS.has(k)) TAB_SETS.set(k, TABS.filter((t) => (t.v !== 'ov' || stats) && (t.v !== 'pay' || pay)));
+const tabsFor = (stats: boolean, pay: boolean, calls: boolean) => {
+  const k = `${stats}:${pay}:${calls}`;
+  if (!TAB_SETS.has(k))
+    TAB_SETS.set(k, TABS.filter((t) => (t.v !== 'ov' || stats) && (t.v !== 'pay' || pay) && (t.v !== 'calls' || calls)));
   return TAB_SETS.get(k)!;
 };
 
 export function OperationsWorkspace({ data }: { data: OpsData }) {
   const tw = useTranslations('ops.ws');
-  const keyTabs = tabsFor(data.statsPeople || data.statsMoney, data.money);
+  const keyTabs = tabsFor(data.statsPeople || data.statsMoney, data.money, true);
   const tabs = useMemo(() => keyTabs.map((x) => ({ ...x, n: tw(x.n) })), [keyTabs, tw]);
   const [tab, setTab] = useState<Tab>(tabs[0].v);
   const [openLead, setOpenLead] = useState<string | null>(null);
@@ -75,7 +86,7 @@ export function OperationsWorkspace({ data }: { data: OpsData }) {
       localStorage.setItem(KEY, v);
     } catch {}
   };
-  // 1–4 switch tabs.
+  // 1–5 switch tabs (as many as are shown).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -110,8 +121,9 @@ export function OperationsWorkspace({ data }: { data: OpsData }) {
       </div>
       <section className="px-4 pb-10 sm:px-7">
         <div key={tab} className="sx-fade">
-          {tab === 'ov' && (data.statsPeople || data.statsMoney) && <OpsStats data={data} />}
+          {tab === 'ov' && (data.statsPeople || data.statsMoney) && <OpsStats data={data} onOpenLead={lead} />}
           {tab === 'stu' && <OpsStudents data={data} />}
+          {tab === 'calls' && <OpsCallsTab data={data} />}
           {tab === 'pay' && data.money && <OpsPayments data={data} />}
           {tab === 'sales' && <OpsSales data={data} openId={openLead} onOpenChange={setOpenLead} />}
         </div>

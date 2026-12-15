@@ -3,6 +3,7 @@ import { sql } from '@/lib/db/client';
 import { tashkentDayKey, tashkentWeekKey, addDaysToKey } from '@/lib/time';
 import { dayOffTester, loadWorkCalendar } from '@/lib/work-calendar';
 import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 export type CadenceStat = { done: number; total: number };
 
@@ -28,6 +29,14 @@ export type TeamStatRow = {
   lesson: boolean;
   /** Every item of the role with its tick state for that day/week/month. */
   items: TeamItem[];
+  /** Approved vacation / sick / day off covering the chosen day (not at work:
+   * nothing is required), else null. */
+  away: { kind: string; from: string; to: string } | null;
+  /** Away on every remaining work day of the week / month (from the chosen
+   * day on, or the whole period): the unfinished weekly / monthly list is not
+   * counted as missed — its total is 0 and the UI shows «Ta'tilda». */
+  weeklyAway: boolean;
+  monthlyAway: boolean;
 };
 
 /** Noon of a Tashkent day, so key helpers that take an instant land on that day. */
@@ -49,8 +58,11 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
   const weekStart = addDaysToKey(dayKey, -dow);
   const monthStart = `${monthKey}-01`;
   const from = weekStart < monthStart ? weekStart : monthStart;
+  const weekEnd = addDaysToKey(weekStart, 6);
+  const monthEnd = addDaysToKey(`${addDaysToKey(`${monthKey}-28`, 7).slice(0, 7)}-01`, -1);
+  const to = weekEnd > monthEnd ? weekEnd : monthEnd;
 
-  const [people, templates, ticks, groups, calendar] = await Promise.all([
+  const [people, templates, ticks, groups, calendar, awaySpans] = await Promise.all([
     sql<{ id: string; first_name: string; last_name: string; role: string }[]>`
       select p.id, p.first_name, p.last_name, p.role::text as role from profiles p where p.is_active = true
       union
@@ -70,9 +82,12 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
     sql<{ teacher_id: string | null; assigned_ta_id: string | null; schedule_type: string }[]>`
       select teacher_id, assigned_ta_id, schedule_type from groups
     `.catch(() => []),
-    loadWorkCalendar(from, dayKey),
+    loadWorkCalendar(from, to),
+    loadAwaySpans(from, to),
   ]);
   const isOff = dayOffTester(calendar);
+  // Tasdiqlangan ta'til / kasallik / ruxsat kunlari — xodim ishda emas.
+  const awayOf = awayTester(awaySpans);
 
   // Which parities each teacher/assistant has lessons on.
   const parities = new Map<string, Set<string>>();
@@ -105,6 +120,20 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
   };
   const weekDays = daysFrom(weekStart);
   const monthDays = daysFrom(monthStart);
+  const span = (a: string, b: string) => {
+    const out: string[] = [];
+    for (let d = a; d <= b; d = addDaysToKey(d, 1)) out.push(d);
+    return out;
+  };
+  const weekRest = span(dayKey, weekEnd);
+  const monthRest = span(dayKey, monthEnd);
+  const weekAll = span(weekStart, weekEnd);
+  const monthAll = span(monthStart, monthEnd);
+  /** Away on every work day of `days` (at least one work day away). */
+  const awayAll = (userId: string, days: string[]) => {
+    const work = days.filter((d) => !isOff(d));
+    return work.length > 0 && work.every((d) => awayOf(userId, d) !== null);
+  };
 
   const rows: TeamStatRow[] = [];
   for (const p of people) {
@@ -113,7 +142,8 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
     const teacher = isTeacherRole(p.role);
     // Dam olish kuni (yakshanba yoki CEO belgilagan sana): hech kimdan kunlik
     // checklist talab qilinmaydi.
-    const required = (day: string) => !isOff(day) && (!teacher || hasLesson(p.id, day));
+    // Tasdiqlangan ta'til kuni ham dam olish kuni kabi: hech narsa talab qilinmaydi.
+    const required = (day: string) => !isOff(day) && !awayOf(p.id, day) && (!teacher || hasLesson(p.id, day));
     const daily = list.filter((t) => t.cadence === 'daily');
     const weekly = list.filter((t) => t.cadence === 'weekly');
     const monthly = list.filter((t) => t.cadence === 'monthly');
@@ -133,6 +163,14 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
       total: ts.length,
     });
     const keyOf = (c: TeamItem['cadence']) => (c === 'daily' ? dayKey : c === 'weekly' ? weekKey : monthKey);
+    const awaySpan = awayOf(p.id, dayKey);
+    const weeklyStat = count(weekly, weekKey);
+    const monthlyStat = count(monthly, monthKey);
+    // Done lists keep their credit; an unfinished one is only excused.
+    const weeklyAway =
+      weeklyStat.done < weeklyStat.total && ((awaySpan !== null && awayAll(p.id, weekRest)) || awayAll(p.id, weekAll));
+    const monthlyAway =
+      monthlyStat.done < monthlyStat.total && ((awaySpan !== null && awayAll(p.id, monthRest)) || awayAll(p.id, monthAll));
 
     rows.push({
       key: `${p.id}:${p.role}`,
@@ -142,10 +180,13 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
       daily: count(daily, dayKey),
       dailyWeek: dailyOver(weekDays),
       dailyMonth: dailyOver(monthDays),
-      weekly: count(weekly, weekKey),
-      monthly: count(monthly, monthKey),
+      weekly: weeklyAway ? { done: weeklyStat.done, total: 0 } : weeklyStat,
+      monthly: monthlyAway ? { done: monthlyStat.done, total: 0 } : monthlyStat,
       lesson: required(dayKey),
       items: list.map((t) => ({ id: t.id, cadence: t.cadence, title: t.title, done: ticked(p.id, t.id, keyOf(t.cadence)) })),
+      away: awaySpan ? { kind: awaySpan.kind, from: awaySpan.from, to: awaySpan.to } : null,
+      weeklyAway,
+      monthlyAway,
     });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name));

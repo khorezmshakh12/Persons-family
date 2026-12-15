@@ -6,6 +6,7 @@ import { addDaysToKey, tashkentDayKey } from '@/lib/time';
 import { isDayOff } from '@/lib/work-calendar';
 import { buildDailyReport, doneStreak, weekKeyOf } from '@/lib/goals';
 import { toGoalItem, type GoalRow } from '@/lib/goals-server';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 // Har bir xodimga shaxsiy kunlik maqsadlar hisoboti (Toshkent 21:00):
 // natija, bajarilganlar (vaqti bilan), ertaga o'tadiganlar, muddati
@@ -36,8 +37,15 @@ async function handle(req: NextRequest): Promise<Response> {
     where p.is_active and p.telegram_id is not null
       and exists (select 1 from goals g where g.user_id = p.id and g.scope = 'day' and g.period_key = ${today})`;
 
+  // Tasdiqlangan ta'til / kasallik / ruxsat kuni — hisobot yuborilmaydi.
+  const awayOf = awayTester(await loadAwaySpans(today, today));
   let sent = 0;
+  let onLeave = 0;
   for (const p of people) {
+    if (awayOf(p.id, today)) {
+      onLeave++;
+      continue;
+    }
     try {
       const [goals, week, doneDays] = await Promise.all([
         sql<GoalRow[]>`
@@ -69,7 +77,7 @@ async function handle(req: NextRequest): Promise<Response> {
     }
   }
 
-  return NextResponse.json({ ok: true, day: today, people: people.length, sent });
+  return NextResponse.json({ ok: true, day: today, people: people.length, sent, onLeave });
 }
 
 export const GET = withCronLog('goals-report', handle);

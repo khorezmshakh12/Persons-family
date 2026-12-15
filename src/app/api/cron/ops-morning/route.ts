@@ -7,6 +7,7 @@ import { nextDueDate } from '@/lib/billing';
 import { sendTelegramManyAs } from '@/lib/telegram';
 import { tashkentDayKey } from '@/lib/time';
 import { isDayOff } from '@/lib/work-calendar';
+import { loadCallsData } from '@/lib/ops-calls';
 
 // Operation HQ ertalabki xabari (2026-10-22, guruhlarsiz): har kuni 08:00 da
 // Operation HQ'ni ko'ra oladiganlarga «Bugungi ish» — javob kutayotgan
@@ -27,7 +28,7 @@ async function handle(req: NextRequest): Promise<Response> {
   // Yakshanba — dam olish kuni (scheduler ham Du–Sha, bu qo'shimcha himoya).
   if (await isDayOff(day)) return NextResponse.json({ ok: true, skipped: 'day-off', day });
   const roles = [...SECTION_ROLES.operations] as string[];
-  const [[leads], students, [debt], recipients] = await Promise.all([
+  const [[leads], students, [debt], recipients, calls] = await Promise.all([
     sql<{ waiting: number; overnight: number; follow: number; trials: number }[]>`
       select
         count(*) filter (where first_contact_at is null and created_at < now() - interval '15 minutes')::int as waiting,
@@ -46,7 +47,9 @@ async function handle(req: NextRequest): Promise<Response> {
       select telegram_id from profiles p
       where p.is_active and p.telegram_id is not null
         and (p.role::text = any(${roles}) or exists (select 1 from profile_roles r where r.user_id = p.id and r.role::text = any(${roles})))`,
+    loadCallsData({ money: false }),
   ]);
+  const ck = calls.kpis;
   const due = students.filter((s) => s.fee > 0 && s.start && nextDueDate(s.start, day) === day);
   const dueSum = due.reduce((a, s) => a + s.fee, 0);
 
@@ -63,8 +66,11 @@ async function handle(req: NextRequest): Promise<Response> {
     `<b>To‘lovlar</b>`,
     `• Bugun to‘lov kuni: ${due.length} o‘quvchi · ${formatUZS(dueSum)} so‘m`,
     `• Qarzdorlar: ${debt.n} nafar · ${formatUZS(debt.sum)} so‘m`,
+    calls.failed
+      ? '• Qo‘ng‘iroqlar ro‘yxatini yuklab bo‘lmadi'
+      : `• Bugun qo‘ng‘iroq: <b>${ck.needToday}</b> (qarz ${ck.needDebt}, rejali ${ck.needPlanned}${ck.needBroken ? `, va’dasi o‘tgan ${ck.needBroken}` : ''})`,
     '',
-    'Batafsil: Operation HQ › Bugun.',
+    'Batafsil: Operation HQ › Bugun · Qo‘ng‘iroqlar.',
   ].join('\n');
 
   await sendTelegramManyAs('report', recipients.map((r) => r.telegram_id), text, { record: false });
