@@ -10,9 +10,12 @@ The owner can request site changes from Telegram. The bot follows the normal
 2. **`/tasdiq`** — only with the owner's explicit approval, the PR is
    squash-merged into `main`; the bot then follows the Cloud Build run
    (verify → migrate → deploy → smoke) and reports the result.
-3. **`/qaytar`** — opens a revert PR for the last merged bot change; it goes
-   through the same CI and `/tasdiq` approval.
+3. **`/qaytar`** — the command itself is the owner's approval: the bot opens
+   a revert PR for the last merged bot change and, once CI is green,
+   squash-merges it automatically and follows the Cloud Build deploy (no
+   second `/tasdiq` needed).
 
-Hard rules: the bot never pushes or merges to `main` itself, and never
+Hard rules: the bot never pushes to `main`, merges only on the owner's
+`/tasdiq` or `/qaytar`, and never
 touches `src/lib/auth/**`, `src/lib/db/**`, `src/lib/gcp/**`, `src/proxy.ts`
 or `supabase/migrations/` — if a task needs them, it stops and asks the owner.
