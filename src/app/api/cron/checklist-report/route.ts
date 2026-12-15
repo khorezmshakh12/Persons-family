@@ -4,7 +4,7 @@ import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
 import { addDaysToKey, tashkentDayKey } from '@/lib/time';
 import { isDayOff } from '@/lib/work-calendar';
-import { isTeacherRole, teacherIdsWithLessonOn } from '@/lib/teacher-schedule';
+import { dailyRequiredFor, loadLessonParities } from '@/lib/teacher-schedule';
 import { awayTester, fmtLeaveRange, loadAwaySpans } from '@/lib/leave-days';
 
 // Kunlik checklist hisoboti. Yangi kun boshlanganda (Toshkent 00:05) KECHAGI
@@ -50,7 +50,7 @@ async function handle(req: NextRequest): Promise<Response> {
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isFinite(n) && n !== 0);
 
-  const [rows, ceoProfiles, groupChats, teacherLessonIds, awaySpans] = await Promise.all([
+  const [rows, ceoProfiles, groupChats, lessonParities, awaySpans] = await Promise.all([
     sql<Row[]>`
       select p.id, p.first_name, p.last_name, p.role,
         coalesce(tt.total, 0)::int as total,
@@ -79,7 +79,7 @@ async function handle(req: NextRequest): Promise<Response> {
     pinnedChatIds.length > 0
       ? Promise.resolve(pinnedChatIds.map((chat_id) => ({ chat_id })))
       : sql<{ chat_id: number }[]>`select chat_id from telegram_group_chats`.catch(() => []),
-    teacherIdsWithLessonOn(yKey),
+    loadLessonParities(),
     loadAwaySpans(yKey, yKey),
   ]);
   // Tasdiqlangan ta'til / kasallik / ruxsat — xodim ishda emas, «bajarmagan» emas.
@@ -105,7 +105,8 @@ async function handle(req: NextRequest): Promise<Response> {
       continue;
     }
     // Ustozda kecha dars bo'lmasa — talab qilinmaydi.
-    if (isTeacherRole(r.role) && !teacherLessonIds.has(r.id)) {
+    // Guruhga biriktirilmagan assistentdan esa har ish kuni so'raladi.
+    if (!dailyRequiredFor(r.role, lessonParities.get(r.id), yKey)) {
       noLesson.push(`• ${name(r)}`);
       continue;
     }

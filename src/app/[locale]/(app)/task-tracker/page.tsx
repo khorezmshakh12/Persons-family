@@ -56,7 +56,7 @@ export default async function TaskTrackerPage({
   const [data, tRoles, lessonToday, board, allTeamRows, dayFeedback, myFeedback, offNote, teamOffNote, myAway] = await Promise.all([
     tab === 'mine' || managing ? loadChecklist(profile.id, effectiveRole) : Promise.resolve(null),
     getTranslations('staff.roles'),
-    gateTeacher && tab === 'mine' ? teacherHasLessonOn(profile.id, tashkentDayKey()) : Promise.resolve(true),
+    gateTeacher && tab === 'mine' ? teacherHasLessonOn(profile.id, tashkentDayKey(), effectiveRole) : Promise.resolve(true),
     tab === 'progress' ? loadProgressBoard(profile.id, profile.role) : Promise.resolve(null),
     tab === 'team' ? loadTeamChecklistStats(teamDay) : Promise.resolve([]),
     tab === 'team' ? loadDayFeedback(teamDay) : Promise.resolve([]),
