@@ -1,7 +1,7 @@
 import 'server-only';
 import { sql } from '@/lib/db/client';
 import { addDaysToKey, tashkentDayKey, tashkentMonthKey } from '@/lib/time';
-import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
+import { dailyRequiredFor, isTeacherRole } from '@/lib/lesson-gate';
 import { loadChecklist } from '@/lib/checklist-data';
 import { dayOffTester, loadWorkCalendar } from '@/lib/work-calendar';
 import { W_SHORT, type BoardDay, type BoardGoal, type GoalScope, type ProgressBoardData } from '@/lib/progress-board';
@@ -62,8 +62,7 @@ export async function loadProgressBoard(userId: string, role: string): Promise<P
   const parities = new Set(sched.map((r) => r.schedule_type));
   const day = (key: string): BoardDay => {
     const dow = new Date(`${key}T00:00:00Z`).getUTCDay();
-    const p = weekdayParity(key);
-    return { key, n: Number(key.slice(8, 10)), w: W_SHORT[dow], off: isOff(key) || (teacher && !(p && parities.has(p))) };
+    return { key, n: Number(key.slice(8, 10)), w: W_SHORT[dow], off: isOff(key) || !dailyRequiredFor(role, parities, key) };
   };
   const days: BoardDay[] = [];
   for (let k = monthStart; k <= monthEnd; k = addDaysToKey(k, 1)) days.push(day(k));

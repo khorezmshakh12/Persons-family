@@ -309,7 +309,7 @@ async function RoleChecklistSection({ userId, role }: { userId: string; role: st
   const gateTeacher = isTeacherRole(role);
   const [data, lessonToday, offNote] = await Promise.all([
     loadChecklist(userId, role),
-    gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey()) : Promise.resolve(true),
+    gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey(), role) : Promise.resolve(true),
     dayOffInfo(tashkentDayKey()),
   ]);
   // Dam olish kuni (yakshanba yoki CEO belgilagan sana): kunlik checklist so'ralmaydi.
