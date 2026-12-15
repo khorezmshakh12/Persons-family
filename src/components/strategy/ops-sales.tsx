@@ -240,7 +240,9 @@ export function OpsSales({ data, openId, onOpenChange }: { data: OpsData; openId
       )}
       {drag.ghost}
 
-      <SalesStats data={data} />
+      {/* Funnel, sources and lost reasons live in Statistika › Lidlar (2026-12-15);
+          shown here only for someone without the Statistika people figures. */}
+      {!data.statsPeople && <SalesStats data={data} />}
 
       {open && <LeadDrawer key={open.id} l={open} data={data} onClose={() => onOpenChange(null)} />}
       {lostAsk && <LostReasonModal onClose={() => setLostAsk(null)} onPick={(reason) => {
