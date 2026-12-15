@@ -1,18 +1,38 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowUp, Check, Loader2, RotateCcw, Settings, X } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { getAgenixStatusAction, type AgenixStatus } from '@/lib/actions/agenix';
 import { AgenixText } from './agenix-text';
+import {
+  CLICK_GUARD_MS,
+  isDrag,
+  nearestCorner,
+  neighbourCorner,
+  readCorner,
+  serverCorner,
+  subscribeCorner,
+  writeCorner,
+} from './agenix-corner';
+
+/** The snap into a corner: a soft spring with a little overshoot. */
+const SNAP = 'transform 460ms cubic-bezier(.22,1.28,.36,1), opacity .2s ease';
+const noop = () => () => {};
 
 /**
  * Agenix — the AI assistant in the bottom-right corner of every page. It
  * reads (and, if the CEO allowed it, changes) site data within the person's
  * own permissions, through /api/agenix. The conversation lives in this tab
  * (sessionStorage) and is sent back each turn.
+ *
+ * The button can be dragged (mouse, touch, pen) or moved with Alt+Arrow to
+ * any of the four corners; it snaps to the nearest one and the panel opens
+ * from that corner. Resting positions are pure CSS (data-corner), so resize
+ * and rotation keep it in place; only the drag/snap itself uses transform.
  */
 
 type Block = { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> };
@@ -93,6 +113,22 @@ export function Agenix() {
   const field = useRef<HTMLTextAreaElement>(null);
   const loaded = useRef(false);
 
+  // ── Corner + drag ──
+  // Server and hydration render the default corner (hidden); the stored one
+  // and `ready` arrive together right after hydration, so nothing jumps.
+  const corner = useSyncExternalStore(subscribeCorner, readCorner, serverCorner);
+  const ready = useSyncExternalStore(noop, () => true, () => false);
+  const [dragging, setDragging] = useState(false);
+  const dock = useRef<HTMLDivElement>(null);
+  const drag = useRef<{
+    id: number; x0: number; y0: number; moved: boolean;
+    bx: number; by: number; dx: number; dy: number;
+    min: [number, number]; max: [number, number];
+  } | null>(null);
+  const frame = useRef(0);
+  const dragEndAt = useRef(0);
+  const hintId = useId();
+
   const view = useMemo(() => toView(history), [history]);
   const confirm = busy ? [] : pendingCalls(history);
 
@@ -112,6 +148,8 @@ export function Agenix() {
   }, []);
 
   const toggle = () => {
+    // The click that ends a drag is not a tap.
+    if (performance.now() - dragEndAt.current < CLICK_GUARD_MS) return;
     if (!loaded.current) {
       loaded.current = true;
       setHistory(load());
@@ -231,6 +269,101 @@ export function Agenix() {
     setError(null);
   };
 
+  /** Glide from where the button is drawn now (`from`) into its resting corner. */
+  const settle = (from: DOMRect) => {
+    const el = dock.current;
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.transform = '';
+    const rest = el.getBoundingClientRect();
+    const dx = from.left - rest.left;
+    const dy = from.top - rest.top;
+    if (reduce || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) {
+      el.style.transition = '';
+      return;
+    }
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    void el.offsetWidth; // commit the start position before animating
+    el.style.transition = SNAP;
+    el.style.transform = '';
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, bx: 0, by: 0, dx: 0, dy: 0, min: [0, 0], max: [0, 0] };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already gone */
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    const el = dock.current;
+    if (!d || !el || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x0;
+    const dy = e.clientY - d.y0;
+    if (!d.moved) {
+      if (!isDrag(dx, dy)) return;
+      d.moved = true;
+      // Freeze a snap still in flight: the drag starts from what is drawn.
+      const seen = el.getBoundingClientRect();
+      el.style.transition = 'none';
+      el.style.transform = '';
+      const rest = el.getBoundingClientRect();
+      d.bx = seen.left - rest.left;
+      d.by = seen.top - rest.top;
+      // Keep the whole button on screen.
+      const pad = 4;
+      d.min = [pad - rest.left, pad - rest.top];
+      d.max = [window.innerWidth - pad - rest.right, window.innerHeight - pad - rest.bottom];
+      setDragging(true);
+    }
+    d.dx = Math.min(d.max[0], Math.max(d.min[0], d.bx + dx));
+    d.dy = Math.min(d.max[1], Math.max(d.min[1], d.by + dy));
+    if (!frame.current) {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        const cur = drag.current;
+        if (cur?.moved && dock.current) dock.current.style.transform = `translate3d(${cur.dx}px, ${cur.dy}px, 0)`;
+      });
+    }
+  };
+
+  const onPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.moved) return; // a tap: the click that follows toggles the panel
+    if (frame.current) {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    }
+    dragEndAt.current = performance.now();
+    const el = dock.current;
+    if (!el) return;
+    el.style.transform = `translate3d(${d.dx}px, ${d.dy}px, 0)`;
+    const at = el.getBoundingClientRect();
+    const c = nearestCorner(at.left + at.width / 2, at.top + at.height / 2, window.innerWidth, window.innerHeight);
+    flushSync(() => {
+      setDragging(false);
+      writeCorner(c);
+    });
+    settle(at);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!e.altKey || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const next = neighbourCorner(corner, e.key);
+    const el = dock.current;
+    if (next === corner || !el) return;
+    const from = el.getBoundingClientRect();
+    flushSync(() => writeCorner(next));
+    settle(from);
+  };
+
   if (status?.level === 'off') return null;
   const blocked = status && !status.configured;
   const left = status && status.limit !== null ? Math.max(0, status.limit - status.used) : null;
@@ -243,11 +376,13 @@ export function Agenix() {
             key="panel"
             role="dialog"
             aria-label="Agenix"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 16 }}
+            data-corner={corner}
+            data-dragging={dragging ? '' : undefined}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: corner[0] === 't' ? -16 : 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 12 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: corner[0] === 't' ? -12 : 12 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            style={{ transformOrigin: 'bottom right' }}
+            style={{ transformOrigin: `${corner[0] === 't' ? 'top' : 'bottom'} ${corner[1] === 'l' ? 'left' : 'right'}` }}
             className="agenix-panel fixed z-[56] flex flex-col overflow-hidden rounded-[22px] border border-au-line bg-au-bg text-au-ink shadow-[0_24px_80px_-20px_rgba(0,0,0,.45)]"
           >
             {/* Header: the brand on black, as in the logo. */}
@@ -424,29 +559,48 @@ export function Agenix() {
         )}
       </AnimatePresence>
 
-      {/* The corner button. */}
-      <motion.button
-        type="button"
-        onClick={toggle}
-        aria-label={open ? t('close') : t('open')}
-        aria-expanded={open}
-        whileHover={reduce ? undefined : { scale: 1.06 }}
-        whileTap={reduce ? undefined : { scale: 0.92 }}
-        className="agenix-fab fixed z-[56] grid size-14 place-items-center rounded-full bg-black shadow-[0_10px_30px_-8px_rgba(0,0,0,.55)]"
+      {/* The corner button. The dock is placed by CSS per corner and only
+          carries the drag/snap transform; the button inside keeps its own
+          hover/tap scale. */}
+      <div
+        ref={dock}
+        data-corner={corner}
+        data-ready={ready ? '' : undefined}
+        data-dragging={dragging ? '' : undefined}
+        className="agenix-dock"
       >
-        <span aria-hidden className="agenix-halo pointer-events-none absolute inset-0 rounded-full" />
-        <AnimatePresence mode="wait" initial={false}>
-          {open ? (
-            <motion.span key="x" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.18 }}>
-              <X className="size-6 text-white" aria-hidden />
-            </motion.span>
-          ) : (
-            <motion.span key="logo" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.18 }}>
-              <AgenixMark className="agenix-spin size-9" />
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </motion.button>
+        <motion.button
+          type="button"
+          onClick={toggle}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+          onKeyDown={onKeyDown}
+          aria-label={open ? t('close') : t('open')}
+          aria-expanded={open}
+          aria-describedby={hintId}
+          whileHover={reduce || dragging ? undefined : { scale: 1.06 }}
+          whileTap={reduce ? undefined : { scale: 0.92 }}
+          className="agenix-fab relative grid size-14 place-items-center rounded-full bg-black shadow-[0_10px_30px_-8px_rgba(0,0,0,.55)]"
+        >
+          <span aria-hidden className="agenix-halo pointer-events-none absolute inset-0 rounded-full" />
+          <AnimatePresence mode="wait" initial={false}>
+            {open ? (
+              <motion.span key="x" initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.18 }}>
+                <X className="size-6 text-white" aria-hidden />
+              </motion.span>
+            ) : (
+              <motion.span key="logo" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }} transition={{ duration: 0.18 }}>
+                <AgenixMark className="agenix-spin size-9" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </motion.button>
+        <span id={hintId} className="sr-only">
+          {t('dragHint')}
+        </span>
+      </div>
     </>
   );
 }

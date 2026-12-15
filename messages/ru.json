@@ -5670,6 +5670,7 @@
   "agenix": {
     "open": "Открыть Agenix",
     "close": "Закрыть",
+    "dragHint": "Перетащите в любой угол (или Alt + стрелки).",
     "newChat": "Новый чат",
     "levelRead": "чтение",
     "levelEdit": "правка",

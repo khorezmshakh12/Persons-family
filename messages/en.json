@@ -5670,6 +5670,7 @@
   "agenix": {
     "open": "Open Agenix",
     "close": "Close",
+    "dragHint": "Drag it to any corner (or use Alt + arrow keys).",
     "newChat": "New chat",
     "levelRead": "read",
     "levelEdit": "edit",
