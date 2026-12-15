@@ -5670,6 +5670,7 @@
   "agenix": {
     "open": "Agenix'ni ochish",
     "close": "Yopish",
+    "dragHint": "Sudrab istalgan burchakka qo'yish mumkin (yoki Alt + strelka tugmalari).",
     "newChat": "Yangi suhbat",
     "levelRead": "o‘qish",
     "levelEdit": "tahrir",
