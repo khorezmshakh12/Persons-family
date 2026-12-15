@@ -11,7 +11,7 @@ export const dmy = (k: string) => `${k.slice(8, 10)}.${k.slice(5, 7)}.${k.slice(
 
 export const PAY_METHODS = ['cash', 'card', 'click', 'payme', 'uzum', 'transfer', 'other'] as const;
 const METHOD_KEYS = ['cash', 'card', 'click', 'payme', 'uzum', 'transfer', 'online', 'other'] as const;
-const CALL_KEYS = ['promised', 'no_answer', 'refused', 'other'] as const;
+const CALL_KEYS = ['paid', 'promised', 'no_answer', 'callback', 'refused', 'other'] as const;
 const TRIGGER_KEYS = ['before', 'due', 'paid', 'none'] as const;
 
 /** Exit reasons as stored in the DB (crm_students.leave_reason) — never translate these values. */

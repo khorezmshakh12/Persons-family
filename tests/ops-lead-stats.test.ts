@@ -123,11 +123,15 @@ test('moved figures are not lost: O‘quvchilar and Sales keep them for whoever 
   assert.match(sales, /!data\.statsPeople && <SalesStats/);
 });
 
-test('calls tab shows only when the page passes a calls view', () => {
+test('calls tab is wired: data loaded on the page, one place for debtor calls', () => {
   const ws = src('src/components/strategy/operations-workspace.tsx');
-  assert.match(ws, /calls\?: React\.ReactNode/);
-  assert.match(ws, /tabsFor\([^)]*calls != null\)/);
-  assert.match(ws, /\{tab === 'calls' && calls\}/);
+  assert.match(ws, /calls: CallsData/);
+  assert.match(ws, /\{tab === 'calls' && <OpsCallsTab data=\{data\} \/>\}/);
+  assert.match(src('src/app/[locale]/(app)/operations/page.tsx'), /loadCallsData\(\{ money, students \}\)/);
+  // The old debtor call card and reminder queue live only in Qo'ng'iroqlar now.
+  const stu = src('src/components/strategy/ops-students.tsx');
+  assert.doesNotMatch(stu, /callTitle|<ReminderQueue/);
+  assert.match(src('src/components/strategy/ops-calls-tab.tsx'), /<ReminderQueue/);
 });
 
 test('every lead-stats string exists in all three locales', () => {

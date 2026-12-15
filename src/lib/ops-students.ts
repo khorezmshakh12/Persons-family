@@ -161,7 +161,7 @@ export async function loadStudentsData(opts: { money?: boolean } = {}): Promise<
       ) a where rn <= 3 group by student_id`.catch(() => []),
     sql<{ sid: string; result: string; at: string; promised: string | null; note: string }[]>`
       select distinct on (student_id) student_id as sid, result, created_at::text as at, promised_date::text as promised, note
-      from crm_debt_calls order by student_id, created_at desc`,
+      from crm_debt_calls where kind = 'debt' order by student_id, created_at desc`,
     sql<StudentLog[]>`
       select * from (
         select l.id, l.student_id as "studentId", coalesce(s.full_name, '') as name, l.kind, l.text,

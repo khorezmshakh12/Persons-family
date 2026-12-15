@@ -6,6 +6,7 @@ import { emptyStudentsData, loadStudentsData } from '@/lib/ops-students';
 import { emptyOpsStats, loadOpsStats, withoutMoney } from '@/lib/ops-stats';
 import { emptySalesData, loadSalesData } from '@/lib/ops-sales';
 import { emptyLeadStats, loadLeadStats } from '@/lib/ops-lead-stats';
+import { loadCallsData } from '@/lib/ops-calls';
 import { OperationsWorkspace, type OpsData } from '@/components/strategy/operations-workspace';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +43,8 @@ export default async function OperationsPage() {
         })
       : emptyLeadStats(day),
   ]);
+  // Qo'ng'iroqlar: built from the students already loaded (one extra query batch).
+  const calls = await loadCallsData({ money, students });
   const data: OpsData = {
     meId: profile.id,
     canEdit: canFor(profile, 'operations.edit'),
@@ -55,6 +58,7 @@ export default async function OperationsPage() {
     stats,
     sales,
     leads,
+    calls,
   };
   return <OperationsWorkspace data={data} />;
 }

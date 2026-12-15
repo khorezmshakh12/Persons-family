@@ -17,7 +17,6 @@ import {
   freezeStudentAction,
   getOpenChargeAction,
   getStudentCardAction,
-  logDebtCallAction,
   manualChargeAction,
   pauseBillingAction,
   previewTemplateAction,
@@ -36,6 +35,8 @@ import { PaymentEditor } from './ops-payments';
 import type { OpsData } from './operations-workspace';
 import { useTranslations } from 'next-intl';
 import { PAY_METHODS, dmy, som, useOpsMeta, when } from './ops-students-meta';
+import { CallDayBlock, CallResultForm, useCallLabels } from './ops-calls';
+import type { CallKind } from '@/lib/ops-calls-rules';
 
 type Pane = 'pay' | 'msg' | 'info' | 'terms' | 'adj' | 'fix' | 'shift' | 'freeze' | 'out' | 'del' | 'call' | null;
 const PARENT_LABEL: Record<string, string> = { father: 'pFather', mother: 'pMother', guardian: 'pGuardian', other: 'pOther' };
@@ -84,6 +85,7 @@ export function StudentCardDrawer({ s, data, pane: initial, onClose }: { s: Stud
   const t = useTranslations('ops.card');
   const to = useTranslations('ops');
   const { CALLS, GRADE, METHODS, errText, reasonLabel } = useOpsMeta();
+  const CL = useCallLabels();
 
   // Loads on open and after each change (tick); keyed by student, no router in deps.
   useEffect(() => {
@@ -173,6 +175,17 @@ export function StudentCardDrawer({ s, data, pane: initial, onClose }: { s: Stud
         </div>
 
         <div className="flex flex-col gap-4 overflow-y-auto px-5 pb-8 pt-4">
+          {!archived && (
+            <CallDayBlock
+              studentId={s.id}
+              plans={card ? card.plans : failed ? [] : null}
+              today={today}
+              canEdit={canEdit}
+              debt={Math.max(0, -s.balance)}
+              onChanged={() => setTick((x) => x + 1)}
+              workOff={data.calls.workOff}
+            />
+          )}
           <div className="grid grid-cols-2 gap-2.5 max-[480px]:grid-cols-1">
             <Kv k={t('balance')}>
               <span className={cn(s.balance < 0 ? 'text-au-bad' : 'text-au-ok')}>
@@ -269,7 +282,7 @@ export function StudentCardDrawer({ s, data, pane: initial, onClose }: { s: Stud
           {pane === 'fix' && <FixPane s={s} today={today} onDone={done} onFail={fail} onCancel={() => setPane(null)} />}
           {pane === 'shift' && <ShiftPane s={s} today={today} onDone={done} onFail={fail} onCancel={() => setPane(null)} />}
           {pane === 'freeze' && <FreezePane s={s} today={today} onDone={done} onFail={fail} onCancel={() => setPane(null)} />}
-          {pane === 'call' && <CallPane s={s} today={today} onDone={done} onFail={fail} onCancel={() => setPane(null)} />}
+          {pane === 'call' && <CallPane s={s} today={today} workOff={data.calls.workOff} onSaved={() => setTick((x) => x + 1)} onCancel={() => setPane(null)} />}
           {pane === 'out' && <OutPane s={s} onDone={done} onFail={fail} onCancel={() => setPane(null)} />}
           {pane === 'del' && (
             <DeletePane
@@ -428,9 +441,11 @@ export function StudentCardDrawer({ s, data, pane: initial, onClose }: { s: Stud
                   <ul className="flex flex-col">
                     {card.calls.map((c) => (
                       <li key={c.id} className="border-b border-au-line py-2 text-sm">
-                        <b className="text-au-ink">{CALLS[c.result]}</b>
+                        {c.kind !== 'debt' && <span className="sx-pl mute mr-1.5">{CL.KIND[c.kind as CallKind] ?? c.kind}</span>}
+                        <b className="text-au-ink">{CALLS[c.result] ?? c.result}</b>
                         {c.promised && <span className="text-au-muted">{t('promised', { d: dmy(c.promised) })}</span>}
                         {c.note && <span className="text-au-muted"> · {c.note}</span>}
+                        {c.next && <span className="text-au-muted"> · {CL.t('nextOn', { d: dmy(c.next) })}</span>}
                         <span className="block text-xs text-au-faint">
                           {c.actor} · {when(c.at)}
                         </span>
@@ -1040,45 +1055,17 @@ function FreezePane({ s, today, onDone, onFail, onCancel }: PaneProps & { today:
   );
 }
 
-function CallPane({ s, today, onDone, onFail, onCancel }: PaneProps & { today: string }) {
-  const [pending, start] = useTransition();
-  const [result, setResult] = useState<'promised' | 'no_answer' | 'refused' | 'other'>('promised');
+/** «☎ Qo'ng'iroq natijasi»: the same form as Operation HQ › Qo'ng'iroqlar (kind, result, promise, next call day). */
+function CallPane({ s, today, workOff, onSaved, onCancel }: { s: StudentRow; today: string; workOff: OpsData['calls']['workOff']; onSaved: () => void; onCancel: () => void }) {
   const t = useTranslations('ops.card');
-  const to = useTranslations('ops');
-  const { CALLS } = useOpsMeta();
-  const [promised, setPromised] = useState('');
-  const [note, setNote] = useState('');
-  const ok = () =>
-    start(async () => {
-      const r = await logDebtCallAction({ studentId: s.id, result, promisedDate: result === 'promised' && promised ? promised : null, note });
-      if (r.error) return onFail(r.error);
-      onDone(t('callSaved'));
-    });
   return (
     <Panel title={t('callTitle', { p: s.parent || s.phone || '—' })}>
-      <div className="text-sm text-au-muted">
-        {t('debtFor')} <b className="text-au-bad">{som(-s.balance)}</b> · {t('sinceDays', { n: s.grade.openDays })}
-      </div>
-      <div className="grid grid-cols-2 gap-2.5 max-[480px]:grid-cols-1">
-        <Field label={t('result')}>
-          <select id="call-r" className="sx-inp" value={result} onChange={(e) => setResult(e.target.value as typeof result)}>
-            {Object.entries(CALLS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {result === 'promised' && (
-          <Field label={t('whenPay')}>
-            <input id="call-d" type="date" className="sx-inp" min={today} value={promised} onChange={(e) => setPromised(e.target.value)} />
-          </Field>
-        )}
-      </div>
-      <Field label={to('c.note')}>
-        <input id="call-n" className="sx-inp" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      <Actions pending={pending} ok={ok} okText={to('c.save')} onCancel={onCancel} />
+      {s.balance < 0 && (
+        <div className="text-sm text-au-muted">
+          {t('debtFor')} <b className="text-au-bad">{som(-s.balance)}</b> · {t('sinceDays', { n: s.grade.openDays })}
+        </div>
+      )}
+      <CallResultForm studentId={s.id} kind={s.balance < 0 ? 'debt' : 'checkin'} pickKind today={today} workOff={workOff} amount={Math.max(0, -s.balance)} onClose={onCancel} onSaved={onSaved} />
     </Panel>
   );
 }

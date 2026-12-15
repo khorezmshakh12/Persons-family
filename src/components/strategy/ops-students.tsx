@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
-import { AlertTriangle, Download, History, Mail, Pencil, Phone, Search, Settings2, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, History, Mail, Pencil, Search, Settings2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatUZS } from '@/lib/format-currency';
 import { useRouter } from '@/i18n/navigation';
@@ -14,7 +14,6 @@ import { useTranslations } from 'next-intl';
 import { dmy, som, useOpsMeta, when } from './ops-students-meta';
 import { StudentCardDrawer } from './ops-student-card';
 import { BillingSettingsModal, LogModal, PaidElsewhereModal, TemplatesModal } from './ops-student-admin';
-import { ReminderQueue } from './ops-reminder-queue';
 import { StudentsMonthStats } from './ops-students-money';
 
 type Filter = 'active' | 'inactive' | 'debt' | 'frozen' | 'risk' | 'notg' | 'archive';
@@ -74,7 +73,7 @@ export function OpsStudents({ data }: { data: OpsData }) {
   const [undoing, startUndo] = useTransition();
   const t = useTranslations('ops.stu');
   const to = useTranslations('ops');
-  const { CALLS, GRADE, errText, reasonLabel } = useOpsMeta();
+  const { GRADE, errText, reasonLabel } = useOpsMeta();
 
   const live = d.rows.filter(isLive);
   const billed = live.filter((s) => s.active);
@@ -126,10 +125,6 @@ export function OpsStudents({ data }: { data: OpsData }) {
       toast.success(t('undone'));
       router.refresh();
     });
-
-  const callList = live
-    .filter((s) => s.balance < 0 && s.grade.openDays >= d.settings.callAfterDays)
-    .sort((a, b) => a.balance - b.balance);
 
   const exportCsv = () => {
     const head = t('csvHead').split('|');
@@ -337,36 +332,7 @@ export function OpsStudents({ data }: { data: OpsData }) {
         </div>
       </div>
 
-      <ReminderQueue data={data} onOpen={openCard} />
-
-      {/* Qarzdorga qo'ng'iroq */}
-      <div className="sx-card px-5 py-[18px]">
-        <div className="sx-h">
-          <h3>{t('callTitle')}</h3>
-          <small>{t('callSub', { d: d.settings.callAfterDays, n: callList.length })}</small>
-        </div>
-        {callList.length === 0 ? (
-          <div className="sx-empty">{t('noLongDebt')}</div>
-        ) : (
-          <ul className="grid gap-2 md:grid-cols-2">
-            {callList.slice(0, 12).map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-au-line px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <b className="text-au-ink">{s.name}</b> <span className="tabular-nums text-sm font-bold text-au-bad">−{formatUZS(-s.balance)}</span>
-                  <div className="text-xs text-au-faint">
-                    {t('sinceDays', { n: s.grade.openDays })} · {s.parent || s.phone || t('noPhone')}
-                    {s.lastCall && `${t('lastCall', { res: CALLS[s.lastCall.result], date: when(s.lastCall.at).slice(0, 10) })}${s.lastCall.promised ? t('promise', { date: dmy(s.lastCall.promised) }) : ''}`}
-                  </div>
-                </div>
-                <button className="sx-btn sm" onClick={() => openCard(s.id, 'call')}>
-                  <Phone className="size-4" /> {t('result')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {callList.length > 12 && <div className="mt-2 text-xs text-au-faint">{t('moreDebtors', { n: callList.length - 12 })}</div>}
-      </div>
+      {/* Qarzdorlar qo'ng'irog'i va to'lov eslatmalari navbati: Qo'ng'iroqlar tabida (2026-12-15). */}
 
       {/* Month figures moved to Statistika › Moliya (2026-12-15); kept here only
           for someone who has no Statistika tab, so no figure is lost. */}

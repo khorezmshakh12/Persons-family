@@ -8,10 +8,12 @@ import type { StudentsData } from '@/lib/ops-students';
 import type { OpsStatsData } from '@/lib/ops-stats';
 import type { SalesData } from '@/lib/ops-sales';
 import type { LeadStatsData } from '@/lib/ops-lead-stats';
+import type { CallsData } from '@/lib/ops-calls-rules';
 import { OpsStudents } from './ops-students';
 import { OpsStats } from './ops-stats';
 import { OpsPayments } from './ops-payments';
 import { OpsSales } from './ops-sales';
+import { OpsCallsTab } from './ops-calls-tab';
 import './strategy.css';
 import './suite.css';
 
@@ -37,10 +39,12 @@ export type OpsData = {
   sales: SalesData;
   /** Statistika › Lidlar: funnel, sources, speed (empty without statsPeople). */
   leads: LeadStatsData;
+  /** Qo'ng'iroqlar: debt queue, planned calls, broken promises, results. */
+  calls: CallsData;
 };
 
 // Operation HQ (2026-10-23): Statistika (kunlik · haftalik · oylik), O'quvchilar, To'lovlar (2026-10-28), Sales;
-// Qo'ng'iroqlar (2026-12-15) shows only when the page passes a `calls` view.
+// Qo'ng'iroqlar (2026-12-15): call queue, results and the Telegram reminder queue.
 type Tab = 'ov' | 'stu' | 'calls' | 'pay' | 'sales';
 const TABS: { v: Tab; n: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { v: 'ov', n: 'tOv', Icon: BarChart3 },
@@ -61,9 +65,9 @@ const tabsFor = (stats: boolean, pay: boolean, calls: boolean) => {
   return TAB_SETS.get(k)!;
 };
 
-export function OperationsWorkspace({ data, calls }: { data: OpsData; calls?: React.ReactNode }) {
+export function OperationsWorkspace({ data }: { data: OpsData }) {
   const tw = useTranslations('ops.ws');
-  const keyTabs = tabsFor(data.statsPeople || data.statsMoney, data.money, calls != null);
+  const keyTabs = tabsFor(data.statsPeople || data.statsMoney, data.money, true);
   const tabs = useMemo(() => keyTabs.map((x) => ({ ...x, n: tw(x.n) })), [keyTabs, tw]);
   const [tab, setTab] = useState<Tab>(tabs[0].v);
   const [openLead, setOpenLead] = useState<string | null>(null);
@@ -119,7 +123,7 @@ export function OperationsWorkspace({ data, calls }: { data: OpsData; calls?: Re
         <div key={tab} className="sx-fade">
           {tab === 'ov' && (data.statsPeople || data.statsMoney) && <OpsStats data={data} onOpenLead={lead} />}
           {tab === 'stu' && <OpsStudents data={data} />}
-          {tab === 'calls' && calls}
+          {tab === 'calls' && <OpsCallsTab data={data} />}
           {tab === 'pay' && data.money && <OpsPayments data={data} />}
           {tab === 'sales' && <OpsSales data={data} openId={openLead} onOpenChange={setOpenLead} />}
         </div>
