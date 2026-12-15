@@ -11,6 +11,8 @@ import { formatUZS } from '@/lib/format-currency';
 import { nextDueDate } from '@/lib/billing';
 import { renderMessage, sendToStudentContacts, studentVars } from '@/lib/student-messages';
 import { addDaysToKey, tashkentDayKey } from '@/lib/time';
+import { logCallAction } from '@/lib/actions/ops-calls';
+import type { CallResult } from '@/lib/ops-calls-rules';
 
 // Operation HQ › O'quvchilar (2026-10-23): every write on a CRM student's
 // billing goes through here and leaves a crm_student_log row (who, what).
@@ -83,7 +85,9 @@ export type StudentCard = {
   ledger: CardLedger[];
   messages: { id: string; title: string; body: string; sent: number; recipients: number; actor: string; at: string }[];
   log: { id: string; kind: string; text: string; actor: string; at: string }[];
-  calls: { id: string; result: string; promised: string | null; note: string; actor: string; at: string }[];
+  calls: { id: string; kind: string; result: string; promised: string | null; next: string | null; note: string; actor: string; at: string }[];
+  /** «Qo'ng'iroq kuni»: open plans (soonest first), then the last closed ones. */
+  plans: { id: string; kind: string; due: string; note: string; origin: string; status: 'planned' | 'done' | 'cancelled'; closedAt: string | null; by: string }[];
 };
 
 export async function getStudentCardAction(studentId: string): Promise<{ card?: StudentCard; error?: string }> {
@@ -93,7 +97,7 @@ export async function getStudentCardAction(studentId: string): Promise<{ card?: 
   const money = canSeeOpsMoney(profile);
   if (!uuid.safeParse(studentId).success) return { error: 'invalidInput' };
   try {
-    const [[stu], contacts, ledger, messages, log, calls, [lead], groups, [first]] = await Promise.all([
+    const [[stu], contacts, ledger, messages, log, calls, [lead], groups, [first], plans] = await Promise.all([
       sql<{ birthday: string | null; note: string; created: string; by: string; pe_at: string | null; pe_source: string | null }[]>`
         select s.birthday::text as birthday, s.note, (s.created_at at time zone 'Asia/Tashkent')::date::text as created,
           coalesce(p.first_name || ' ' || p.last_name, 'Import') as by,
@@ -140,7 +144,8 @@ export async function getStudentCardAction(studentId: string): Promise<{ card?: 
           and ${money ? sql`true` : sql`l.amount is null and l.kind not in ('pay', 'charge', 'chargecancel', 'payedit', 'paycancel', 'fix')`}
         order by l.created_at desc limit 200`,
       sql<StudentCard['calls']>`
-        select c.id, c.result, c.promised_date::text as promised, c.note, coalesce(p.first_name || ' ' || p.last_name, '') as actor, c.created_at::text as at
+        select c.id, c.kind, c.result, c.promised_date::text as promised, c.next_call_day::text as next, c.note,
+          coalesce(p.first_name || ' ' || p.last_name, '') as actor, c.created_at::text as at
         from crm_debt_calls c left join profiles p on p.id = c.actor
         where c.student_id = ${studentId} order by c.created_at desc limit 50`,
       sql<{ at: string; source: string; tgu: string | null }[]>`
@@ -155,6 +160,15 @@ export async function getStudentCardAction(studentId: string): Promise<{ card?: 
         where student_id = ${studentId} and not is_refund and amount > 0 and reverses is null
           and not exists (select 1 from crm_payments r where r.reverses = crm_payments.id)
         order by paid_at, created_at limit 1`,
+      sql<StudentCard['plans']>`
+        select * from (
+          select c.id, c.kind, c.due_day::text as due, c.note, c.origin, c.status, c.done_at::text as "closedAt",
+            coalesce(p.first_name || ' ' || p.last_name, '') as by
+          from crm_call_plans c left join profiles p on p.id = coalesce(c.done_by, c.created_by)
+          where c.student_id = ${studentId}
+          order by (c.status = 'planned') desc, case when c.status = 'planned' then c.due_day end, c.done_at desc nulls last
+          limit 12
+        ) x`,
     ]);
     if (!stu) return { error: 'notFound' };
     const active =
@@ -175,6 +189,7 @@ export async function getStudentCardAction(studentId: string): Promise<{ card?: 
         messages: [...messages],
         log: [...log],
         calls: [...calls],
+        plans: [...plans],
       },
     };
   } catch {
@@ -1058,36 +1073,21 @@ export async function previewTemplateAction(studentId: string, body: string): Pr
   return vars ? { text: renderMessage(body.slice(0, 3000), vars) } : { error: 'notFound' };
 }
 
-const callSchema = z.object({
-  studentId: uuid,
-  result: z.enum(['promised', 'no_answer', 'refused', 'other']),
-  promisedDate: dayKey.nullable(),
-  note: z.string().trim().max(500).default(''),
-});
-const CALL_UZ = { promised: 'to‘lashga va’da berdi', no_answer: 'javob bermadi', refused: 'to‘lamaydi', other: 'boshqa' } as const;
-
-/** Qarzdorga qo'ng'iroq natijasi. */
-export async function logDebtCallAction(input: z.input<typeof callSchema>): Promise<Result> {
+/**
+ * Qarzdorga qo'ng'iroq natijasi — kept for old callers (CEO assistant); the
+ * call log and the call plan live in actions/ops-calls.ts.
+ */
+export async function logDebtCallAction(input: {
+  studentId: string;
+  result: CallResult;
+  promisedDate: string | null;
+  nextCallDay?: string | null;
+  note?: string;
+}): Promise<Result> {
   const me = await requireEditor();
   if ('error' in me) return me;
-  const p = callSchema.safeParse(input);
-  if (!p.success) return { error: 'invalidInput' };
-  const v = p.data;
-  const name = await nameOf(v.studentId);
-  if (!name) return { error: 'notFound' };
-  try {
-    await sql.begin(async (tx) => {
-      await tx`insert into crm_debt_calls (student_id, result, promised_date, note, actor)
-        values (${v.studentId}, ${v.result}, ${v.promisedDate}, ${v.note}, ${me.id})`;
-      await tx`insert into crm_student_log (student_id, kind, text, actor)
-        values (${v.studentId}, 'call', ${`${name} — qo‘ng‘iroq: ${CALL_UZ[v.result]}${v.promisedDate ? ` (${dmy(v.promisedDate)})` : ''}${v.note ? ` · ${v.note}` : ''}`}, ${me.id})`;
-    });
-  } catch (error) {
-    logFail(error);
-    return { error: 'updateFailed' };
-  }
-  refresh();
-  return {};
+  const r = await logCallAction({ ...input, kind: 'debt' });
+  return r.error ? { error: r.error } : {};
 }
 
 // ---------------------------------------------------------------------------
