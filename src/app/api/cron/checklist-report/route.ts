@@ -5,6 +5,7 @@ import { escapeTelegramText, sendTelegramManyAs } from '@/lib/telegram';
 import { addDaysToKey, tashkentDayKey } from '@/lib/time';
 import { isDayOff } from '@/lib/work-calendar';
 import { isTeacherRole, teacherIdsWithLessonOn } from '@/lib/teacher-schedule';
+import { awayTester, fmtLeaveRange, loadAwaySpans } from '@/lib/leave-days';
 
 // Kunlik checklist hisoboti. Yangi kun boshlanganda (Toshkent 00:05) KECHAGI
 // kunning bajarilishini barcha xodim bo'yicha jamlab, Telegram guruhiga (va
@@ -49,7 +50,7 @@ async function handle(req: NextRequest): Promise<Response> {
     .map((s) => Number(s.trim()))
     .filter((n) => Number.isFinite(n) && n !== 0);
 
-  const [rows, ceoProfiles, groupChats, teacherLessonIds] = await Promise.all([
+  const [rows, ceoProfiles, groupChats, teacherLessonIds, awaySpans] = await Promise.all([
     sql<Row[]>`
       select p.id, p.first_name, p.last_name, p.role,
         coalesce(tt.total, 0)::int as total,
@@ -79,7 +80,10 @@ async function handle(req: NextRequest): Promise<Response> {
       ? Promise.resolve(pinnedChatIds.map((chat_id) => ({ chat_id })))
       : sql<{ chat_id: number }[]>`select chat_id from telegram_group_chats`.catch(() => []),
     teacherIdsWithLessonOn(yKey),
+    loadAwaySpans(yKey, yKey),
   ]);
+  // Tasdiqlangan ta'til / kasallik / ruxsat — xodim ishda emas, «bajarmagan» emas.
+  const awayOf = awayTester(awaySpans);
 
   const name = (r: Row) => escapeTelegramText(`${r.first_name ?? ''} ${r.last_name ?? ''}`.trim() || 'Nomsiz');
 
@@ -87,10 +91,19 @@ async function handle(req: NextRequest): Promise<Response> {
   const partial: string[] = [];
   const none: string[] = [];
   const noLesson: string[] = [];
+  const onLeave: string[] = [];
+  const leaveSeen = new Set<string>();
 
   for (const r of rows) {
     // Checklist biriktirilmagan rollar (total=0) — hisobotga kirmaydi.
     if (r.total === 0) continue;
+    // Ta'tilda (bir necha lavozim bo'lsa ham bir marta).
+    const away = awayOf(r.id, yKey);
+    if (away) {
+      if (!leaveSeen.has(r.id)) onLeave.push(`• ${name(r)} — ${fmtLeaveRange(away.from, away.to)}`);
+      leaveSeen.add(r.id);
+      continue;
+    }
     // Ustozda kecha dars bo'lmasa — talab qilinmaydi.
     if (isTeacherRole(r.role) && !teacherLessonIds.has(r.id)) {
       noLesson.push(`• ${name(r)}`);
@@ -103,7 +116,7 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   const counted = full.length + partial.length + none.length;
-  if (counted === 0 && noLesson.length === 0) {
+  if (counted === 0 && noLesson.length === 0 && onLeave.length === 0) {
     return NextResponse.json({ ok: true, skipped: 'no-employees', day: yKey });
   }
 
@@ -116,6 +129,7 @@ async function handle(req: NextRequest): Promise<Response> {
   if (partial.length) parts.push(`\n⚠️ <b>Qisman bajarganlar</b>\n${partial.join('\n')}`);
   if (none.length) parts.push(`\n❌ <b>Boshlamaganlar</b>\n${none.join('\n')}`);
   if (noLesson.length) parts.push(`\n💤 <b>Dars yo‘q (ustozlar)</b>\n${noLesson.join('\n')}`);
+  if (onLeave.length) parts.push(`\n🌴 <b>Ta‘tilda</b> (talab qilinmaydi)\n${onLeave.join('\n')}`);
 
   const text = parts.join('\n');
 
@@ -129,6 +143,7 @@ async function handle(req: NextRequest): Promise<Response> {
     partial: partial.length,
     none: none.length,
     noLesson: noLesson.length,
+    onLeave: onLeave.length,
     recipients: recipientChatIds.filter(Boolean).length,
   });
 }

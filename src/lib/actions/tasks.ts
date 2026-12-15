@@ -25,8 +25,26 @@ import {
 import { createSignedWriteUrl } from '@/lib/gcp/storage';
 import { tashkentDayKey } from '@/lib/time';
 import { syncIssuesForTask } from '@/lib/issues-sync';
+import { assigneeLeaveConflict, awayOn } from '@/lib/leave-days';
 
-export type TaskActionState = { error?: string } | undefined;
+/** `leave` comes with error 'assigneeOnLeave': the assignee's approved away
+ * span, so the form can say «X 16–20 dek ta'tilda — muddatni 21-dekabrdan
+ * keyin qo'ying». */
+export type TaskLeaveInfo = { name: string; from: string; to: string; kind: string; /** away today (not only on the deadline) */ now: boolean };
+export type TaskActionState = { error?: string; leave?: TaskLeaveInfo } | undefined;
+
+/** Owner 2026-12-15: a person on approved leave (vacation / sick / day off)
+ * is not at work — no task may be given to them while they are away today,
+ * nor with a deadline that falls inside their leave. Null = go ahead. */
+async function leaveBlock(assigneeId: string, deadline: string): Promise<TaskLeaveInfo | null> {
+  const due = new Date(deadline);
+  const span = await assigneeLeaveConflict(assigneeId, Number.isNaN(due.getTime()) ? null : tashkentDayKey(due));
+  if (!span) return null;
+  const [p] = await sql<{ first_name: string | null; last_name: string | null }[]>`
+    select first_name, last_name from profiles where id = ${assigneeId}`.catch(() => []);
+  const name = `${p?.first_name ?? ''} ${p?.last_name ?? ''}`.trim() || 'Xodim';
+  return { name, from: span.from, to: span.to, kind: span.kind, now: span.from <= tashkentDayKey() };
+}
 
 /** Anyone who leads someone (MANAGES in lib/permissions.ts): CEO, COO,
  * directors and team leads. Which assignees each may pick is re-checked
@@ -166,6 +184,10 @@ export async function assignTaskAction(
     return { error: 'invalidAssignee' };
   }
 
+  // Ta'tildagi xodimga vazifa berilmaydi (bugun yoki muddat kuni ta'tilda).
+  const onLeave = await leaveBlock(parsed.data.assignedTo, parsed.data.deadline);
+  if (onLeave) return { error: 'assigneeOnLeave', leave: onLeave };
+
   try {
     await sql`
       insert into tasks (title, description, assigned_to, assigned_by, deadline, star_reward, star_penalty, requires_proof)
@@ -223,8 +245,8 @@ export async function updateTaskAction(
 
   // Strict visibility mirrors tasks_select: only the admin who originally
   // assigned this task may rewrite it, not every admin in the company.
-  const [existing] = await sql<{ assigned_by: string; assigned_to: string; status: string }[]>`
-    select assigned_by, assigned_to, status from tasks where id = ${parsed.data.id}
+  const [existing] = await sql<{ assigned_by: string; assigned_to: string; status: string; deadline: Date | string }[]>`
+    select assigned_by, assigned_to, status, deadline from tasks where id = ${parsed.data.id}
   `;
   if (!existing || existing.assigned_by !== actingUserId) return { error: 'forbidden' };
 
@@ -239,6 +261,14 @@ export async function updateTaskAction(
   // reassignment (not just re-saving the same assignee) clears is_seen so
   // the new assignee's nav dot lights back up, same as a brand-new task.
   const reassigned = parsed.data.assignedTo !== existing.assigned_to;
+
+  // Only a new assignee or a moved deadline is checked against leave, so
+  // re-saving an old task (title, stars…) never gets stuck.
+  const moved = new Date(parsed.data.deadline).getTime() !== new Date(existing.deadline).getTime();
+  if (reassigned || moved) {
+    const onLeave = await leaveBlock(parsed.data.assignedTo, parsed.data.deadline);
+    if (onLeave) return { error: 'assigneeOnLeave', leave: onLeave };
+  }
 
   // `updated_at` was never written after insert (AUD-20), so it silently
   // stayed at the row's creation instant forever — every task edit now
@@ -456,7 +486,10 @@ async function settleTaskStars({
   // a failed ledger insert must never leave a reward/fine/refund marked as
   // settled when no stars actually moved. Badge bumps run after commit.
   try {
-    if (isLate) {
+    // Muddat kuni tasdiqlangan ta'tilga tushgan bo'lsa — kechikish jarimasi yo'q
+    // (task-overdue-penalties cron bilan bir xil qoida).
+    const excusedByLeave = isLate && (await awayOn(assignedTo, tashkentDayKey(new Date(deadlineMs)))) !== null;
+    if (isLate && !excusedByLeave) {
       const charged = await sql.begin(async (tx) => {
         const [applied] = await tx<{ star_penalty: number }[]>`
           update tasks set star_penalty_applied_at = now()
@@ -478,7 +511,7 @@ async function settleTaskStars({
         return true;
       });
       if (charged) await bumpNavBadgeSignal(assignedTo);
-    } else {
+    } else if (!isLate) {
       // Refund a penalty that already landed under a since-extended
       // deadline (see this function's own doc comment) — on time by the
       // deadline that counts now should never carry a stale fine. Its own

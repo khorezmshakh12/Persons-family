@@ -8,6 +8,8 @@ import { SURFACE_CARD } from '@/lib/glass';
 import { cn } from '@/lib/utils';
 import { Link } from '@/i18n/navigation';
 import { toggleTemplateTickAction } from '@/lib/actions/checklist-templates';
+import { AwayBanner } from './away-banner';
+import type { AwayInfo } from './checklist-page';
 
 type Item = { id: string; title: string; done: boolean };
 
@@ -18,6 +20,7 @@ export function DashboardChecklist({
   total,
   noLessonToday,
   offDay,
+  away = null,
   href,
 }: {
   items: Item[];
@@ -26,6 +29,8 @@ export function DashboardChecklist({
   noLessonToday?: boolean;
   /** Day off: null on a work day, else the CEO's note ('' for a weekly day off). */
   offDay?: string | null;
+  /** Approved vacation / sick / day off today: nothing is required. */
+  away?: AwayInfo | null;
   href: string;
 }): JSX.Element {
   const [ticks, setTicks] = useState<Record<string, boolean>>(() =>
@@ -59,14 +64,16 @@ export function DashboardChecklist({
           <h2 className="text-base font-bold text-au-ink">{tc('today')}</h2>
           <p className="text-xs text-au-muted">{tc('roleTasks')}</p>
         </div>
-        {offDay == null && !noLessonToday && total > 0 && (
+        {offDay == null && !away && !noLessonToday && total > 0 && (
           <span className="shrink-0 text-xs font-semibold tabular-nums text-au-muted">
             {done}/{total}
           </span>
         )}
       </div>
 
-      {offDay != null ? (
+      {away ? (
+        <AwayBanner away={away} compact />
+      ) : offDay != null ? (
         <p className="text-sm text-au-muted">
           {tc('dayOff')}
           {offDay ? <span className="mt-0.5 block text-xs text-au-faint">{offDay}</span> : null}

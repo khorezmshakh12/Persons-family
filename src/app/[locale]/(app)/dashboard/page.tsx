@@ -8,6 +8,7 @@ import { DashboardChecklist } from '@/components/checklist/dashboard-checklist';
 import { DashboardProgress } from '@/components/checklist/progress-board';
 import { loadChecklist } from '@/lib/checklist-data';
 import { dayOffInfo } from '@/lib/work-calendar';
+import { awayOn } from '@/lib/leave-days';
 import { loadProgressBoard } from '@/lib/progress-board-data';
 import { isTeacherRole, teacherHasLessonOn } from '@/lib/teacher-schedule';
 import { GoalsCard } from '@/components/dashboard/goals-card';
@@ -307,11 +308,16 @@ async function GoalsSection({ userId }: { userId: string }) {
 // bo'lmasa — ko'rsatilmaydi (lesson-plan bilan integratsiya).
 async function RoleChecklistSection({ userId, role }: { userId: string; role: string }) {
   const gateTeacher = isTeacherRole(role);
-  const [data, lessonToday, offNote] = await Promise.all([
+  const [data, lessonToday, offNote, away] = await Promise.all([
     loadChecklist(userId, role),
     gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey()) : Promise.resolve(true),
     dayOffInfo(tashkentDayKey()),
+    awayOn(userId, tashkentDayKey()),
   ]);
+  // Tasdiqlangan ta'til / kasallik / ruxsat: checklist so'ralmaydi.
+  if (away) {
+    return <DashboardChecklist items={[]} total={0} doneCount={0} away={{ kind: away.kind, from: away.from, to: away.to }} href="/task-tracker" />;
+  }
   // Dam olish kuni (yakshanba yoki CEO belgilagan sana): kunlik checklist so'ralmaydi.
   if (offNote !== null) {
     return <DashboardChecklist items={[]} total={0} doneCount={0} offDay={offNote} href="/task-tracker" />;

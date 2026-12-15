@@ -648,7 +648,9 @@
       "underReview": "This task is under review — it can't be changed yet.",
       "uploadFailed": "Could not upload the file. Please try again.",
       "fileTooLarge": "The file is too large (50MB max).",
-      "tooLate": "Can’t take it back — the CEO has already decided."
+      "tooLate": "Can’t take it back — the CEO has already decided.",
+      "assigneeOnLeave": "{name} is on leave {range} — set the deadline on {after} or later, or pick someone else.",
+      "assigneeOnLeaveNow": "{name} is on leave now ({range}) — give the task once they are back ({after}) or pick someone else."
     },
     "deadline": "Deadline",
     "overdue": "Overdue",
@@ -817,7 +819,8 @@
       "stop": "Stop",
       "stopped": "Recurrence stopped",
       "stopFailed": "Could not stop"
-    }
+    },
+    "onLeaveTag": "on leave"
   },
   "companyNews": {
     "title": "Company News",
@@ -3830,7 +3833,8 @@
       "anonymousIdea": "An anonymous issue can only be an Idea",
       "notFound": "Issue not found",
       "commentInvalid": "The comment is empty",
-      "other": "Couldn't save, try again"
+      "other": "Couldn't save, try again",
+      "assigneeOnLeave": "This person is on leave on those days — move the deadline past the leave or pick someone else"
     },
     "spanD": "{d} d",
     "spanDH": "{d} d {h} h",
@@ -4187,7 +4191,8 @@
       "sending": "Sending…",
       "send": "Send",
       "dayOff": "day off",
-      "dayOffBadge": "Day off — no daily checklist"
+      "dayOffBadge": "Day off — no daily checklist",
+      "awayDay": "On leave this day — not required"
     },
     "page": {
       "pickRole": "Choose a role",
@@ -4211,7 +4216,20 @@
       "dayOff": "Today is a day off",
       "dayOffSub": "No daily checklist today. Weekly and monthly lists stay open."
     },
-    "dayOff": "Today is a day off — no daily checklist."
+    "dayOff": "Today is a day off — no daily checklist.",
+    "away": {
+      "title": {
+        "vacation": "You are on leave ({r})",
+        "sick": "You are on sick leave ({r})",
+        "day_off": "You have an approved day off ({r})"
+      },
+      "sub": "Checklist, tasks and reports are not required.",
+      "chip": {
+        "vacation": "On leave",
+        "sick": "Sick leave",
+        "day_off": "Day off"
+      }
+    }
   },
   "dash": {
     "rem": {
