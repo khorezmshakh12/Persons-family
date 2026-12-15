@@ -94,7 +94,7 @@ import { localizeMonths } from '@/lib/month-names';
 type Person = { id: string; name: string };
 type View = 'queue' | 'waiting' | 'closed' | 'stats' | 'archive';
 
-const ERR_KEYS = ['sessionExpired', 'forbidden', 'invalidInput', 'invalidTransition', 'conflict', 'resolutionNote', 'reopenReason', 'invalidAssignee', 'cannotAssign', 'deadlinePast', 'alreadyLinked', 'anonymousIdea', 'notFound', 'commentInvalid'];
+const ERR_KEYS = ['sessionExpired', 'forbidden', 'invalidInput', 'invalidTransition', 'conflict', 'resolutionNote', 'reopenReason', 'invalidAssignee', 'cannotAssign', 'deadlinePast', 'assigneeOnLeave', 'alreadyLinked', 'anonymousIdea', 'notFound', 'commentInvalid'];
 const EVENT_KEYS = ['created', 'accepted', 'in_progress', 'resolved', 'reopened', 'confirmed', 'rejected_fix', 'auto_closed', 'priority', 'kind', 'assigned', 'task_linked', 'root_cause'];
 
 /** Labels, spans and dates in the UI language. */

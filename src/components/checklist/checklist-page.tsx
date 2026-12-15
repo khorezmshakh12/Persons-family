@@ -7,6 +7,7 @@ import { usePathname, useRouter } from '@/i18n/navigation';
 import { SURFACE_CARD, SURFACE_INSET, INPUT, BTN_PRIMARY } from '@/lib/glass';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
+import { AwayBanner } from './away-banner';
 import {
   toggleTemplateTickAction,
   addTemplateAction,
@@ -17,6 +18,7 @@ import {
 export type Cadence = 'daily' | 'weekly' | 'monthly';
 export type ChecklistRow = { id: string; cadence: Cadence; title: string; detail: string; sort: number; done: boolean };
 export type RoleOption = { value: string; label: string };
+export type AwayInfo = { kind: string; from: string; to: string };
 
 const TABS: { key: Cadence }[] = [{ key: 'daily' }, { key: 'weekly' }, { key: 'monthly' }];
 
@@ -31,8 +33,10 @@ export function ChecklistPage(props: {
   dailyLocked?: boolean;
   /** Day off: null on a work day, else the CEO's note ('' for a weekly day off). */
   offDay?: string | null;
+  /** Approved vacation / sick / day off today: nothing is required. */
+  away?: AwayInfo | null;
 }): JSX.Element {
-  const { data, role, roleLabel, canManage, managing, roles, dailyLocked, offDay } = props;
+  const { data, role, roleLabel, canManage, managing, roles, dailyLocked, offDay, away } = props;
   const router = useRouter();
   const pathname = usePathname();
   const t = useTranslations('cl.page');
@@ -131,7 +135,9 @@ export function ChecklistPage(props: {
         })}
       </div>
 
-      {locked ? (
+      {away && !managing && <AwayBanner away={away} />}
+
+      {locked && away && !managing ? null : locked ? (
         /* Ustozda bugun dars yo'q — kunlik checklist talab qilinmaydi. */
         <div className={cn(SURFACE_CARD, 'flex flex-col items-center gap-1 p-6 text-center')}>
           <p className="text-sm font-semibold text-au-ink">{offDay != null ? t('dayOff') : t('noLesson')}</p>

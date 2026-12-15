@@ -52,7 +52,13 @@ const has = (q: string, ...fields: (string | null | undefined)[]) => {
 };
 /** An action's `{ error }` result becomes a tool error the AI can read. */
 function ok<T>(r: T): T {
-  if (r && typeof r === 'object' && 'error' in r && (r as { error?: unknown }).error) throw new ToolError(String((r as { error: unknown }).error));
+  if (r && typeof r === 'object' && 'error' in r && (r as { error?: unknown }).error) {
+    // A task for someone on approved leave: say who and until when, so the
+    // AI can move the deadline or pick someone else.
+    const leave = (r as { leave?: { name: string; from: string; to: string } }).leave;
+    if (leave) throw new ToolError(`assigneeOnLeave: ${leave.name} is on approved leave ${leave.from}..${leave.to} (not at work) — set the deadline after ${leave.to} or give it to someone else`);
+    throw new ToolError(String((r as { error: unknown }).error));
+  }
   return r;
 }
 function form(o: Record<string, string | undefined>): FormData {

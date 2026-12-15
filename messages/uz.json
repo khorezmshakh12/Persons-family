@@ -648,7 +648,9 @@
       "underReview": "Bu vazifa tekshiruvda — hozircha o'zgartirib bo'lmaydi.",
       "uploadFailed": "Faylni yuklab bo'lmadi. Qayta urinib ko'ring.",
       "fileTooLarge": "Fayl juda katta (50MB dan oshmasligi kerak).",
-      "tooLate": "Bekor qilib bo'lmaydi — CEO allaqachon qaror qildi."
+      "tooLate": "Bekor qilib bo'lmaydi — CEO allaqachon qaror qildi.",
+      "assigneeOnLeave": "{name} {range} ta'tilda — muddatni {after}dan boshlab qo'ying yoki boshqa xodimni tanlang.",
+      "assigneeOnLeaveNow": "{name} hozir ta'tilda ({range}) — vazifani u qaytgach ({after}) bering yoki boshqa xodimni tanlang."
     },
     "deadline": "Muddat",
     "overdue": "Muddati o'tgan",
@@ -817,7 +819,8 @@
       "stop": "To‘xtatish",
       "stopped": "Takrorlash to‘xtatildi",
       "stopFailed": "To‘xtatib bo‘lmadi"
-    }
+    },
+    "onLeaveTag": "ta'tilda"
   },
   "companyNews": {
     "title": "Kompaniya Yangiliklari",
@@ -3830,7 +3833,8 @@
       "anonymousIdea": "Anonim murojaat faqat «Taklif» bo‘lib qoladi",
       "notFound": "Murojaat topilmadi",
       "commentInvalid": "Izoh bo‘sh",
-      "other": "Saqlab bo‘lmadi, qayta urinib ko‘ring"
+      "other": "Saqlab bo‘lmadi, qayta urinib ko‘ring",
+      "assigneeOnLeave": "Bu xodim o‘sha kunlari ta‘tilda — muddatni ta‘tildan keyinga qo‘ying yoki boshqa xodimni tanlang"
     },
     "spanD": "{d} kun",
     "spanDH": "{d} kun {h} soat",
@@ -4187,7 +4191,8 @@
       "sending": "Yuborilmoqda…",
       "send": "Yuborish",
       "dayOff": "dam olish",
-      "dayOffBadge": "Dam olish kuni — kunlik checklist so‘ralmaydi"
+      "dayOffBadge": "Dam olish kuni — kunlik checklist so‘ralmaydi",
+      "awayDay": "Bu kuni ta‘tilda — talab qilinmaydi"
     },
     "page": {
       "pickRole": "Rolni tanlang",
@@ -4211,7 +4216,20 @@
       "dayOff": "Bugun dam olish kuni",
       "dayOffSub": "Kunlik checklist talab qilinmaydi. Haftalik va oylik ro‘yxat ochiq."
     },
-    "dayOff": "Bugun dam olish kuni — kunlik checklist talab qilinmaydi."
+    "dayOff": "Bugun dam olish kuni — kunlik checklist talab qilinmaydi.",
+    "away": {
+      "title": {
+        "vacation": "Siz ta‘tildasiz ({r})",
+        "sick": "Siz kasallik ta‘tilidasiz ({r})",
+        "day_off": "Sizga ruxsat berilgan ({r})"
+      },
+      "sub": "Checklist, vazifalar va hisobotlar talab qilinmaydi.",
+      "chip": {
+        "vacation": "Ta‘tilda",
+        "sick": "Kasallikda",
+        "day_off": "Ruxsatda"
+      }
+    }
   },
   "dash": {
     "rem": {

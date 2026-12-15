@@ -7,7 +7,8 @@ import { addChecklistFeedbackAction, deleteChecklistFeedbackAction } from '@/lib
 import type { ChecklistFeedback } from '@/lib/checklist-feedback';
 import { SURFACE_CARD, BTN_SECONDARY, INPUT } from '@/lib/glass';
 import { cn } from '@/lib/utils';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { fmtLeaveRangeFor } from '@/lib/hr-leave';
 import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import type { CadenceStat, TeamItem, TeamStatRow } from '@/lib/checklist-stats';
 
@@ -211,12 +212,18 @@ export function TeamChecklistTable({
                     </td>
                     <td className="px-3 py-2 text-au-muted">{roleLabel(r.role)}</td>
                     <td className="px-3 py-2">
-                      {r.lesson ? <StatCell s={r.daily} /> : <span className="text-xs text-au-faint">{offDay != null ? t('dayOff') : t('noLesson')}</span>}
+                      {r.away ? (
+                        <AwayChip away={r.away} />
+                      ) : r.lesson ? (
+                        <StatCell s={r.daily} />
+                      ) : (
+                        <span className="text-xs text-au-faint">{offDay != null ? t('dayOff') : t('noLesson')}</span>
+                      )}
                     </td>
                     <td className="px-3 py-2"><StatCell s={r.dailyWeek} pctOnly /></td>
                     <td className="px-3 py-2"><StatCell s={r.dailyMonth} pctOnly /></td>
-                    <td className="px-3 py-2"><StatCell s={r.weekly} /></td>
-                    <td className="px-3 py-2"><StatCell s={r.monthly} /></td>
+                    <td className="px-3 py-2">{r.weeklyAway ? <AwayChip /> : <StatCell s={r.weekly} />}</td>
+                    <td className="px-3 py-2">{r.monthlyAway ? <AwayChip /> : <StatCell s={r.monthly} />}</td>
                   </tr>
                   {expanded && (
                     <tr className="border-b border-au-line bg-au-card-2/60">
@@ -224,6 +231,7 @@ export function TeamChecklistTable({
                         <ItemList
                           items={r.items}
                           dailyOff={!r.lesson}
+                          away={!!r.away}
                           userId={r.userId}
                           day={day}
                           feedback={feedback.filter((f) => f.userId === r.userId)}
@@ -253,6 +261,7 @@ export function TeamChecklistTable({
 function ItemList({
   items,
   dailyOff,
+  away = false,
   userId,
   day,
   feedback,
@@ -261,6 +270,8 @@ function ItemList({
 }: {
   items: TeamItem[];
   dailyOff: boolean;
+  /** On approved leave that day: nothing was required. */
+  away?: boolean;
   userId: string;
   day: string;
   feedback: ChecklistFeedback[];
@@ -282,7 +293,7 @@ function ItemList({
             <div key={c} className="flex flex-col gap-1">
               <div className="text-xs font-semibold text-au-muted">{tc(c)}</div>
               {list.length === 0 && <span className="text-xs text-au-faint">—</span>}
-              {c === 'daily' && dailyOff && list.length > 0 && <span className="text-xs text-au-faint">{t('noLessonDay')}</span>}
+              {c === 'daily' && dailyOff && list.length > 0 && <span className="text-xs text-au-faint">{away ? t('awayDay') : t('noLessonDay')}</span>}
               {list.map((i) => {
                 const notes = feedback.filter((f) => f.templateId === i.id);
                 return (
@@ -444,6 +455,19 @@ function SortHead({
         {on && (dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
       </button>
     </th>
+  );
+}
+
+/** Calm «Ta'tilda · 16–20 dek» chip: the person was not at work, nothing was required. */
+function AwayChip({ away }: { away?: { kind: string; from: string; to: string } }) {
+  const t = useTranslations('cl.away');
+  const locale = useLocale();
+  const kind = away && (away.kind === 'sick' || away.kind === 'day_off') ? away.kind : 'vacation';
+  return (
+    <span className="inline-flex items-center rounded-full bg-au-accent-soft px-2 py-0.5 text-xs font-medium text-au-accent-text">
+      {t(`chip.${kind}`)}
+      {away ? ` · ${fmtLeaveRangeFor(locale, away.from, away.to)}` : ''}
+    </span>
   );
 }
 

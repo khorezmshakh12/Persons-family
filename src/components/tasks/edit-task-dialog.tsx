@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select';
 import type { Assignee } from './assign-task-dialog';
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '@/lib/format-date';
+import { TaskFormError } from './task-leave-error';
 
 export type EditableTask = {
   id: string;
@@ -110,6 +111,7 @@ export function EditTaskDialog({ task, assignees }: { task: EditableTask; assign
                 {assignees.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
                     {a.first_name} {a.last_name}
+                    {a.away ? <span className="text-au-muted"> ({t('onLeaveTag')})</span> : null}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -151,7 +153,7 @@ export function EditTaskDialog({ task, assignees }: { task: EditableTask; assign
             />
             <p className="text-xs text-au-muted">{t('starPenaltyHint')}</p>
           </div>
-          {state?.error &&<p className="text-destructive text-sm">{t(`errors.${state.error}`)}</p>}
+          <TaskFormError state={state} />
           <DialogFooter>
             <Button type="submit" disabled={isPending}>
               {isPending ? tCommon('loading') : t('saveChanges')}

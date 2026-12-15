@@ -5,6 +5,7 @@ import { getAuthState } from '@/lib/auth/session';
 import { canSeeFor, canFor, isLeadershipRole, ROLES } from '@/lib/permissions';
 import { loadChecklist } from '@/lib/checklist-data';
 import { dayOffInfo } from '@/lib/work-calendar';
+import { awayOn } from '@/lib/leave-days';
 import { loadTeamChecklistStats } from '@/lib/checklist-stats';
 import { loadDayFeedback, loadMyFeedback } from '@/lib/checklist-feedback';
 import { loadProgressBoard } from '@/lib/progress-board-data';
@@ -52,7 +53,7 @@ export default async function TaskTrackerPage({
   // Ustozlar uchun: bugun dars bo'lmasa kunlik checklist talab qilinmaydi.
   const gateTeacher = !managing && isTeacherRole(effectiveRole);
   // Faqat ochiq tab ma'lumoti yuklanadi.
-  const [data, tRoles, lessonToday, board, allTeamRows, dayFeedback, myFeedback, offNote, teamOffNote] = await Promise.all([
+  const [data, tRoles, lessonToday, board, allTeamRows, dayFeedback, myFeedback, offNote, teamOffNote, myAway] = await Promise.all([
     tab === 'mine' || managing ? loadChecklist(profile.id, effectiveRole) : Promise.resolve(null),
     getTranslations('staff.roles'),
     gateTeacher && tab === 'mine' ? teacherHasLessonOn(profile.id, tashkentDayKey()) : Promise.resolve(true),
@@ -62,6 +63,7 @@ export default async function TaskTrackerPage({
     tab === 'mine' ? loadMyFeedback(profile.id) : Promise.resolve([]),
     tab === 'mine' ? dayOffInfo(today) : Promise.resolve(null),
     tab === 'team' ? dayOffInfo(teamDay) : Promise.resolve(null),
+    tab === 'mine' ? awayOn(profile.id, today) : Promise.resolve(null),
   ]);
 
   // CEO/COO bo'lmagan kuzatuvchi (masalan HR) CEO va COO checklistini ko'rmaydi.
@@ -71,7 +73,9 @@ export default async function TaskTrackerPage({
   // Dam olish kuni (yakshanba yoki CEO belgilagan sana) yoki ustozda dars yo'q:
   // kunlik checklist talab qilinmaydi.
   const dayOff = !managing && offNote !== null;
-  const dailyLocked = dayOff || (gateTeacher && !lessonToday);
+  // Tasdiqlangan ta'til / kasallik / ruxsat: hech narsa talab qilinmaydi.
+  const away = !managing && myAway ? { kind: myAway.kind, from: myAway.from, to: myAway.to } : null;
+  const dailyLocked = dayOff || !!away || (gateTeacher && !lessonToday);
   const finalData = data && dailyLocked ? { ...data, daily: [] } : data;
 
   const roleLabelOf = (r: string) => ((ROLES as readonly string[]).includes(r) ? tRoles(r) : r);
@@ -91,6 +95,7 @@ export default async function TaskTrackerPage({
       roles={roles}
       dailyLocked={dailyLocked}
       offDay={dayOff ? offNote : null}
+      away={away}
     />
   );
 

@@ -17,6 +17,8 @@ import { escapeTelegramText, notifyUsers, sendTelegramAs } from '@/lib/telegram'
 import { resolveActionNotifications } from '@/lib/notifications';
 import { can } from '@/lib/permissions';
 import { allowedTaskAssigneeRoles } from '@/lib/task-roles';
+import { assigneeLeaveConflict } from '@/lib/leave-days';
+import { tashkentDayKey } from '@/lib/time';
 import type { StaffRole } from '@/lib/nav';
 import {
   AUTO_CLOSE_DAYS,
@@ -656,6 +658,8 @@ export async function issueToTaskAction(input: z.input<typeof toTaskSchema>): Pr
   if (!target) return { error: 'invalidAssignee' };
   if (target.id !== v.userId && !allowedTaskAssigneeRoles(v.profile.role as StaffRole).includes(target.role)) return { error: 'cannotAssign' };
   if (Date.parse(p.data.deadline) <= Date.now()) return { error: 'deadlinePast' };
+  // Ta'tildagi xodimga vazifa berilmaydi (bugun yoki muddat kuni ta'tilda).
+  if (await assigneeLeaveConflict(target.id, tashkentDayKey(new Date(p.data.deadline)))) return { error: 'assigneeOnLeave' };
 
   const [full] = await sql<{ description: string | null }[]>`select description from issues where id = ${i.id}`;
   let taskId: string;

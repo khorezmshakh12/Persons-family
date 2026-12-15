@@ -5,9 +5,10 @@ import { sql } from '@/lib/db/client';
 import { escapeTelegramText, sendTelegramAs } from '@/lib/telegram';
 import { TASK_OPEN_STATUSES } from '@/lib/task-status';
 import { isDueForCreation, nextDue, type Every } from '@/lib/task-recurrence';
-import { tashkentDayKey, tashkentMidnight } from '@/lib/time';
+import { addDaysToKey, tashkentDayKey, tashkentMidnight } from '@/lib/time';
 import { bumpBoardSignal, bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { deliverScheduledNews } from '@/lib/news-delivery';
+import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 // Spec #4: nudge the assignee once, ~2 hours before a task's deadline.
 // Cloud Scheduler should hit this every ~15 minutes (Bearer CRON_SECRET):
@@ -37,8 +38,8 @@ async function handle(req: NextRequest): Promise<Response> {
   // someone to hurry up on work they already submitted (and that is now
   // waiting on the CEO, or on a proof upload they were only just cleared to
   // make) is noise.
-  const due = await sql<{ id: string; telegram_id: number | null }[]>`
-    select t.id, p.telegram_id
+  const due = await sql<{ id: string; assigned_to: string; telegram_id: number | null }[]>`
+    select t.id, t.assigned_to, p.telegram_id
     from tasks t
     join profiles p on p.id = t.assigned_to
     where t.status in ${sql([...TASK_OPEN_STATUSES])}
@@ -47,9 +48,18 @@ async function handle(req: NextRequest): Promise<Response> {
       and t.deadline <= now() + interval '2 hours'
   `;
 
+  // Tasdiqlangan ta'tildagi xodim bezovta qilinmaydi. Stamp ham qo'yilmaydi:
+  // ta'til bekor qilinsa, eslatma keyingi aylanishda baribir yuboriladi.
+  const today = tashkentDayKey();
+  const awayOf = awayTester(await loadAwaySpans(today, today, [...new Set(due.map((d) => d.assigned_to))]));
   let sent = 0;
   let skipped = 0;
+  let onLeave = 0;
   for (const task of due) {
+    if (awayOf(task.assigned_to, today)) {
+      onLeave += 1;
+      continue;
+    }
     if (task.telegram_id) {
       try {
         await sendTelegramAs('task', task.telegram_id, REMINDER_TEXT);
@@ -77,7 +87,7 @@ async function handle(req: NextRequest): Promise<Response> {
   // Murojaatlar: passed response/resolve deadlines, unanswered fixes.
   const issueNudges = await remindIssueDeadlines();
   const issuesClosed = await autoCloseResolvedIssues();
-  return NextResponse.json({ ok: true, candidates: due.length, sent, skipped, recurring, scheduledNews, issueNudges, issuesClosed });
+  return NextResponse.json({ ok: true, candidates: due.length, sent, skipped, onLeave, recurring, scheduledNews, issueNudges, issuesClosed });
 }
 
 /**
@@ -107,10 +117,20 @@ async function createRecurringTasks(): Promise<number> {
       r.star_reward, r.star_penalty, r.requires_proof, p.telegram_id
     from task_recurrences r join profiles p on p.id = r.assigned_to
     where r.active and p.is_active`;
+  // Ta'tildagi xodim: bugun ta'tilda bo'lsa — qaytgunicha kutadi (keyingi
+  // aylanishda yaratiladi); muddat kuni ta'tilga tushsa — bu nusxa o'tkazib
+  // yuboriladi (last_due suriladi, vazifa yaratilmaydi).
+  const spans = await loadAwaySpans(today, addDaysToKey(today, 40), [...new Set(rows.map((r) => r.assigned_to))]);
+  const awayOf = awayTester(spans);
   let created = 0;
   for (const r of rows) {
     const due = nextDue(r.last_due, r.every);
     if (!isDueForCreation(today, due, r.every)) continue;
+    if (awayOf(r.assigned_to, due)) {
+      await sql`update task_recurrences set last_due = ${due} where id = ${r.id} and last_due = ${r.last_due}`.catch(() => {});
+      continue;
+    }
+    if (awayOf(r.assigned_to, today)) continue;
     const [h, m] = r.due_time.split(':').map(Number);
     const deadline = new Date(tashkentMidnight(due).getTime() + (h * 60 + m) * 60_000).toISOString();
     const made = await sql.begin(async (tx) => {
