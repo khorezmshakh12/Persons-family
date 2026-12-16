@@ -2,7 +2,7 @@ import 'server-only';
 import { sql } from '@/lib/db/client';
 import { tashkentDayKey, tashkentWeekKey, addDaysToKey } from '@/lib/time';
 import { dayOffTester, loadWorkCalendar } from '@/lib/work-calendar';
-import { isTeacherRole, weekdayParity } from '@/lib/teacher-schedule';
+import { dailyRequiredFor, paritiesByUser } from '@/lib/lesson-gate';
 import { awayTester, loadAwaySpans } from '@/lib/leave-days';
 
 export type CadenceStat = { done: number; total: number };
@@ -79,7 +79,7 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
          or (t.cadence = 'weekly' and k.period_key = ${weekKey})
          or (t.cadence = 'monthly' and k.period_key = ${monthKey})
     `.catch(() => []),
-    sql<{ teacher_id: string | null; assigned_ta_id: string | null; schedule_type: string }[]>`
+    sql<{ teacher_id: string | null; assigned_ta_id: string | null; schedule_type: string | null }[]>`
       select teacher_id, assigned_ta_id, schedule_type from groups
     `.catch(() => []),
     loadWorkCalendar(from, to),
@@ -90,18 +90,7 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
   const awayOf = awayTester(awaySpans);
 
   // Which parities each teacher/assistant has lessons on.
-  const parities = new Map<string, Set<string>>();
-  for (const g of groups) {
-    for (const id of [g.teacher_id, g.assigned_ta_id]) {
-      if (!id) continue;
-      if (!parities.has(id)) parities.set(id, new Set());
-      parities.get(id)!.add(g.schedule_type);
-    }
-  }
-  const hasLesson = (userId: string, day: string) => {
-    const p = weekdayParity(day);
-    return !!p && !!parities.get(userId)?.has(p);
-  };
+  const parities = paritiesByUser(groups);
 
   type Tpl = { id: string; role: string; cadence: TeamItem['cadence']; title: string };
   const byRole = new Map<string, Tpl[]>();
@@ -139,11 +128,11 @@ export async function loadTeamChecklistStats(dayKey: string = tashkentDayKey()):
   for (const p of people) {
     const list = byRole.get(p.role);
     if (!list?.length) continue;
-    const teacher = isTeacherRole(p.role);
     // Dam olish kuni (yakshanba yoki CEO belgilagan sana): hech kimdan kunlik
-    // checklist talab qilinmaydi.
+    // checklist talab qilinmaydi. Ustozda dars kuni; guruhsiz assistentda har ish kuni.
     // Tasdiqlangan ta'til kuni ham dam olish kuni kabi: hech narsa talab qilinmaydi.
-    const required = (day: string) => !isOff(day) && !awayOf(p.id, day) && (!teacher || hasLesson(p.id, day));
+    const mine = parities.get(p.id);
+    const required = (day: string) => !isOff(day) && !awayOf(p.id, day) && dailyRequiredFor(p.role, mine, day);
     const daily = list.filter((t) => t.cadence === 'daily');
     const weekly = list.filter((t) => t.cadence === 'weekly');
     const monthly = list.filter((t) => t.cadence === 'monthly');

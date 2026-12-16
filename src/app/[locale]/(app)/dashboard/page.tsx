@@ -310,7 +310,7 @@ async function RoleChecklistSection({ userId, role }: { userId: string; role: st
   const gateTeacher = isTeacherRole(role);
   const [data, lessonToday, offNote, away] = await Promise.all([
     loadChecklist(userId, role),
-    gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey()) : Promise.resolve(true),
+    gateTeacher ? teacherHasLessonOn(userId, tashkentDayKey(), role) : Promise.resolve(true),
     dayOffInfo(tashkentDayKey()),
     awayOn(userId, tashkentDayKey()),
   ]);
