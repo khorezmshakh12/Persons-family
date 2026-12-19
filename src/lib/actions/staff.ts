@@ -9,6 +9,7 @@ import type { Profile } from '@/lib/auth/session';
 import { sql } from '@/lib/db/client';
 import { createIdentityUser, setUserPassword, deleteIdentityUser, updateIdentityUserEmail, setUserClaims } from '@/lib/gcp/adminAuth';
 import { revokeUserSessions } from '@/lib/gcp/session';
+import { bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { createSignedWriteUrl } from '@/lib/gcp/storage';
 import { normalizePhone, phoneToSyntheticEmail } from '@/lib/auth/phone';
 import { AVATAR_ALLOWED_TYPES } from '@/lib/avatar-constants';
@@ -450,6 +451,7 @@ export async function toggleStaffActiveAction(
     } catch (error) {
       console.error('toggleStaffActiveAction: revoke failed', error instanceof Error ? error.message : error);
     }
+    await bumpNavBadgeSignal(parsed.data.id).catch(() => {});
   }
 
   logSystemAction(

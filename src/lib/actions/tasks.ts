@@ -14,6 +14,13 @@ import { escapeTelegramText, sendTelegramAs } from '@/lib/telegram';
 import { bumpBoardSignal, bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { insertStarTransaction } from '@/lib/stars-write';
 import {
+  TASK_EXTENSION_REFUND_REASON,
+  TASK_LATE_COMPLETE_REASON,
+  TASK_OVERDUE_CRON_REASON,
+  TASK_REJECT_PENALTY_REASON,
+  computeCronPenaltyRefund,
+} from '@/lib/task-penalty';
+import {
   TASK_ATTACHMENT_PREFIX,
   TASK_OPEN_STATUSES,
   TASK_REJECTION_REASON_MAX_LENGTH,
@@ -286,6 +293,16 @@ export async function updateTaskAction(
           when deadline is distinct from ${parsed.data.deadline}::timestamptz then null
           else deadline_reminder_sent_at
         end,
+        -- Moving an open task's deadline to a new future instant re-arms its
+        -- overdue penalty: any earlier star_penalty_applied_at belonged to
+        -- the old deadline (or a post-deadline rejection), never the new one.
+        star_penalty_applied_at = case
+          when status <> 'done'
+            and deadline is distinct from ${parsed.data.deadline}::timestamptz
+            and ${parsed.data.deadline}::timestamptz > now()
+          then null
+          else star_penalty_applied_at
+        end,
         -- Freely editable right up until the CEO approves: after that the
         -- flag has already decided whether the task went to done or to
         -- awaiting_upload, and flipping it would strand the card.
@@ -293,9 +310,9 @@ export async function updateTaskAction(
         updated_at = now()
         -- Only adjustable while the bounty hasn't been paid out yet.
         ${parsed.data.starReward !== undefined ? sql`, star_reward = case when star_awarded_at is null then ${parsed.data.starReward} else star_reward end` : sql``}
-        -- Same rule for the fine: once it has actually been deducted, the
-        -- ledger entry is the record and the amount stops being editable.
-        ${parsed.data.starPenalty !== undefined ? sql`, star_penalty = case when star_penalty_applied_at is null then ${parsed.data.starPenalty} else star_penalty end` : sql``}
+        -- Editable while the current deadline's penalty has not been charged
+        -- yet, or when this edit re-arms the penalty with a new future deadline.
+        ${parsed.data.starPenalty !== undefined ? sql`, star_penalty = case when star_penalty_applied_at is null or (status <> 'done' and deadline is distinct from ${parsed.data.deadline}::timestamptz and ${parsed.data.deadline}::timestamptz > now()) then ${parsed.data.starPenalty} else star_penalty end` : sql``}
         ${reassigned ? sql`, is_seen = false` : sql``}
       where id = ${parsed.data.id}
     `;
@@ -503,7 +520,7 @@ async function settleTaskStars({
           // carries the sign (insertStarTransaction takes a negative delta —
           // same shape as a CEO deduction or a Market purchase).
           delta: -applied.star_penalty,
-          reason: 'Vazifa kech bajarildi',
+          reason: TASK_LATE_COMPLETE_REASON,
           sourceType: 'task',
           sourceId: taskId,
           createdBy: assignedBy,
@@ -512,35 +529,37 @@ async function settleTaskStars({
       });
       if (charged) await bumpNavBadgeSignal(assignedTo);
     } else if (!isLate) {
-      // Refund a penalty that already landed under a since-extended
-      // deadline (see this function's own doc comment) — on time by the
-      // deadline that counts now should never carry a stale fine. Its own
-      // guard (`star_penalty_applied_at is not null`, cleared by the same
-      // update) keeps this idempotent independent of the reward below —
-      // a zero-reward task can still owe a refund, and a refund can't
-      // double-fire if this ever ran twice.
+      // Refund any unrefunded overdue-cron penalty that landed under a
+      // since-extended deadline (see this function's own doc comment) — on
+      // time by the deadline that counts now should never carry a stale
+      // timing fine. Locking the task row + summing only cron charges and
+      // prior extension refunds keeps this idempotent even after
+      // updateTaskAction clears star_penalty_applied_at on a deadline move.
       //
-      // Scoped to specifically the overdue-penalty cron's own reason text
-      // (the one penalty source that judges against a deadline that can
-      // later move) — never a CEO's rejectTaskAction fine, which is a
-      // quality judgment on the submission itself, unrelated to timing,
-      // and must stand regardless of how the eventual resubmission lands.
+      // Scoped strictly to TASK_OVERDUE_CRON_REASON / TASK_EXTENSION_REFUND_REASON
+      // for the current assignee — never a CEO's rejectTaskAction fine
+      // ('Vazifa rad etildi'), which is a quality judgment unrelated to
+      // timing and must stand regardless of how the resubmission lands.
       const refunded = await sql.begin(async (tx) => {
-        const [row] = await tx<{ star_penalty: number }[]>`
-          update tasks set star_penalty_applied_at = null
-          where id = ${taskId} and star_penalty > 0 and star_penalty_applied_at is not null
-            and exists (
-              select 1 from star_transactions st
-              where st.source_type = 'task' and st.source_id = ${taskId}
-                and st.reason = 'Deadline bilan ishlanmagani uchun' and st.delta < 0
-            )
-          returning star_penalty
+        await tx`select id from tasks where id = ${taskId} for update`;
+        const ledgerRows = await tx<{ delta: number; reason: string | null }[]>`
+          select delta, reason
+          from star_transactions
+          where source_type = 'task'
+            and source_id = ${taskId}
+            and user_id = ${assignedTo}
+            and reason in (${TASK_OVERDUE_CRON_REASON}, ${TASK_EXTENSION_REFUND_REASON})
         `;
-        if (!row) return false;
+        const owedRefund = computeCronPenaltyRefund(ledgerRows);
+        if (owedRefund <= 0) return false;
+        await tx`
+          update tasks set star_penalty_applied_at = null
+          where id = ${taskId} and star_penalty_applied_at is not null
+        `;
         await insertStarTransaction(tx, {
           userId: assignedTo,
-          delta: row.star_penalty,
-          reason: 'Muddat uzaytirilgani uchun avval yechilgan jarima qaytarildi',
+          delta: owedRefund,
+          reason: TASK_EXTENSION_REFUND_REASON,
           sourceType: 'task',
           sourceId: taskId,
           createdBy: assignedBy,
@@ -931,56 +950,56 @@ export async function rejectTaskAction(
   if ('error' in loaded) return { error: loaded.error };
   const { actingUserId, existing } = loaded;
 
+  // Transition + rejection penalty commit atomically in one transaction.
+  // Double-click / concurrent-review protection is enforced by
+  // `where id = ... and status = 'submitted'`.
+  //
+  // A rejection penalty is a quality fine, separate from the deadline fine:
+  // - If the deadline is still in the future (`deadline > now()`), leave
+  //   `star_penalty_applied_at` untouched (NULL) so missing the upcoming
+  //   deadline still triggers the overdue penalty.
+  // - If the deadline has ALREADY passed (`deadline <= now()`), stamp
+  //   `star_penalty_applied_at` so the 15-minute overdue cron does not fire
+  //   a second penalty right after rejection for that expired deadline; if
+  //   the CEO sets a new future deadline via updateTaskAction, it re-arms.
+  let charged = 0;
   try {
-    const updated = await sql`
-      update tasks set
-        status = 'in_progress',
-        rejection_reason = ${parsed.data.reason},
-        reviewed_by = ${actingUserId},
-        reviewed_at = now(),
-        submitted_at = null,
-        completed_at = null,
-        updated_at = now()
-      where id = ${parsed.data.id} and status = 'submitted'
-    `;
-    // Already approved/rejected in the meantime — no second verdict, and no
-    // fine for a rejection that never happened.
-    if (updated.count === 0) return { error: 'notUnderReview' };
+    const result = await sql.begin(async (tx) => {
+      const [rejected] = await tx<{ star_penalty: number }[]>`
+        update tasks set
+          status = 'in_progress',
+          rejection_reason = ${parsed.data.reason},
+          reviewed_by = ${actingUserId},
+          reviewed_at = now(),
+          submitted_at = null,
+          completed_at = null,
+          updated_at = now(),
+          star_penalty_applied_at = case
+            when deadline <= now() then coalesce(star_penalty_applied_at, now())
+            else star_penalty_applied_at
+          end
+        where id = ${parsed.data.id} and status = 'submitted'
+        returning star_penalty
+      `;
+      if (!rejected) return null;
+      if (rejected.star_penalty > 0) {
+        await insertStarTransaction(tx, {
+          userId: existing.assigned_to,
+          delta: -rejected.star_penalty,
+          reason: TASK_REJECT_PENALTY_REASON,
+          sourceType: 'task',
+          sourceId: parsed.data.id,
+          createdBy: actingUserId,
+        });
+        return rejected.star_penalty;
+      }
+      return 0;
+    });
+    if (result === null) return { error: 'notUnderReview' };
+    charged = result;
   } catch (error) {
     console.error('rejectTaskAction failed', error instanceof Error ? error.message : error);
     return { error: 'updateFailed' };
-  }
-
-  // Fine first, message second — the assignee's Telegram should be able to
-  // quote the number, and a failed send must not roll the fine back.
-  let charged = 0;
-  try {
-    // Stamp + ledger row in one transaction (as the overdue cron does): a
-    // failed ledger insert must not leave the fine marked as charged.
-    charged = await sql.begin(async (tx) => {
-      const [applied] = await tx<{ star_penalty: number }[]>`
-        update tasks set star_penalty_applied_at = now()
-        where id = ${parsed.data.id} and star_penalty > 0 and star_penalty_applied_at is null
-        returning star_penalty
-      `;
-      if (!applied) return 0;
-      await insertStarTransaction(tx, {
-        userId: existing.assigned_to,
-        // Positive magnitude in the column, sign applied at ledger-write
-        // time — identical shape to the late-completion and cron paths, with
-        // its own reason so the three are told apart in the ledger.
-        delta: -applied.star_penalty,
-        reason: 'Vazifa rad etildi',
-        sourceType: 'task',
-        sourceId: parsed.data.id,
-        createdBy: actingUserId,
-      });
-      return applied.star_penalty;
-    });
-  } catch (error) {
-    // The rejection already committed — a stars hiccup must not turn a
-    // successful review into an error for the CEO.
-    console.error('reject penalty failed', error instanceof Error ? error.message : error);
   }
 
   await bumpBoardSignal('tasks');
