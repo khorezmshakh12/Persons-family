@@ -2,10 +2,9 @@ import 'server-only';
 import type { Sql, TransactionSql } from 'postgres';
 import { sql } from '@/lib/db/client';
 import { revokeUserSessions } from '@/lib/gcp/session';
+import { STAR_FREEZE_THRESHOLD, isBalanceCritical } from '@/lib/task-penalty';
 
-/** A balance at or below this locks the account out — see
- * `freezeIfBalanceCritical` below. */
-export const STAR_FREEZE_THRESHOLD = -20;
+export { STAR_FREEZE_THRESHOLD };
 
 /**
  * `star_transactions` is append-only — a balance is never stored, it is
@@ -66,29 +65,34 @@ export type StarTransactionInput = {
  * balance it just computed.
  */
 async function freezeIfBalanceCritical(db: StarLedgerDb, userId: string): Promise<void> {
+  // Lock the profile row while reading the running star balance so two
+  // concurrent negative deductions cannot race past the -20 threshold.
   const [row] = await db<{ balance: number; is_active: boolean }[]>`
     select
       (select coalesce(sum(delta), 0)::int from star_transactions where user_id = ${userId}) as balance,
       is_active
     from profiles where id = ${userId}
+    for update
   `;
-  if (!row || !row.is_active || row.balance > STAR_FREEZE_THRESHOLD) return;
+  if (!row || !row.is_active || !isBalanceCritical(row.balance)) return;
+
+  // Stamp sessions_revoked_at on the SAME `db` handle (zero deadlock inside a
+  // `sql.begin` transaction) so pre-freeze cookies are revoked immediately
+  // even if the user never hits a page before being reactivated later.
+  await db`
+    update profiles
+    set is_active = false,
+        frozen_reason = 'star_balance',
+        sessions_revoked_at = date_trunc('second', now())
+    where id = ${userId}
+  `;
 
   try {
-    await db`update profiles set is_active = false, frozen_reason = 'star_balance' where id = ${userId}`;
-    // Best-effort, same as every other place that revokes a session
-    // (updateStaffAction, setPasswordAction): the account is already
-    // locked out on its next page load via getAuthState()'s is_active
-    // check regardless, so a revoke hiccup here only delays the logout by
-    // as long as the existing session cookie has left to live, not skip it.
-    // stampDb: false — `db` may be a transaction that now holds this
-    // profiles row's lock; stamping through the shared client would
-    // deadlock against it (see revokeUserSessions). is_active = false
-    // already locks the account out, and getAuthState() stamps the
-    // revocation itself on the user's next request.
+    // Best-effort Identity Platform refresh-token revocation (stampDb: false
+    // because the DB stamp already ran inside `db` above).
     await revokeUserSessions(userId, { stampDb: false });
   } catch (error) {
-    console.error('freezeIfBalanceCritical failed', userId, error instanceof Error ? error.message : error);
+    console.error('freezeIfBalanceCritical revoke failed', userId, error instanceof Error ? error.message : error);
   }
 }
 

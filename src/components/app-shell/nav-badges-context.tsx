@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useLocale } from 'next-intl';
 import { getNavBadgesAction } from '@/lib/actions/nav-badges';
 import type { NavItem } from '@/lib/nav';
 
@@ -27,6 +28,7 @@ export function NavBadgesProvider({
   initialKeys: NavItem['key'][];
   children: ReactNode;
 }) {
+  const locale = useLocale();
   const [keys, setKeys] = useState<Set<NavItem['key']>>(() => new Set(initialKeys));
 
   // `initialKeys` is a fresh array from the server on every render this
@@ -58,8 +60,13 @@ export function NavBadgesProvider({
     // A failed refresh just keeps the current dots; the next signal retries.
     const refresh = async () => {
       try {
-        const nextKeys = await getNavBadgesAction();
-        if (!cancelled) setKeys(new Set(nextKeys));
+        const result = await getNavBadgesAction();
+        if (cancelled) return;
+        if (result.kickoutReason) {
+          window.location.replace(`/staff/${locale}/login?reason=${result.kickoutReason}`);
+          return;
+        }
+        setKeys(new Set(result.keys));
       } catch (error) {
         console.error('nav badges refresh failed', error);
       }
@@ -90,7 +97,7 @@ export function NavBadgesProvider({
       cancelled = true;
       unsubscribe?.();
     };
-  }, [userId]);
+  }, [userId, locale]);
 
   return <NavBadgesContext.Provider value={Array.from(keys)}>{children}</NavBadgesContext.Provider>;
 }

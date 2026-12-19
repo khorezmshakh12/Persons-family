@@ -42,13 +42,19 @@ export async function loginAction(
     if (!signInResult) return { error: 'invalidCredentials' };
 
     const decoded = await getAuth(getFirebaseAdminApp()).verifyIdToken(signInResult.idToken);
-    const [profile] = await sql<{ must_change_password: boolean; is_active: boolean }[]>`
-      select must_change_password, is_active from profiles where id = ${decoded.uid}
+    const [profile] = await sql<{
+      must_change_password: boolean;
+      is_active: boolean;
+      frozen_reason: string | null;
+    }[]>`
+      select must_change_password, is_active, frozen_reason from profiles where id = ${decoded.uid}
     `;
 
     if (profile && !profile.is_active) {
       await revokeUserSessions(decoded.uid);
-      return { error: 'accountDeactivated' };
+      return {
+        error: profile.frozen_reason === 'star_balance' ? 'accountFrozenStars' : 'accountDeactivated',
+      };
     }
 
     await sql`update profiles set last_seen_at = now() where id = ${decoded.uid}`.catch(() => {});

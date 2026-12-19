@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withCronLog } from '@/lib/cron-log';
 import { sql } from '@/lib/db/client';
 import { insertStarTransaction } from '@/lib/stars-write';
+import { TASK_OVERDUE_CRON_REASON } from '@/lib/task-penalty';
 import { sendTelegramAs } from '@/lib/telegram';
 import { bumpNavBadgeSignal } from '@/lib/gcp/firestoreAdmin';
 import { TASK_OPEN_STATUSES } from '@/lib/task-status';
@@ -105,7 +106,7 @@ async function handle(req: NextRequest): Promise<Response> {
           // updateTaskStatusAction's late-completion branch, with a
           // distinct reason so the two are told apart in the ledger.
           delta: -applied.star_penalty,
-          reason: 'Deadline bilan ishlanmagani uchun',
+          reason: TASK_OVERDUE_CRON_REASON,
           sourceType: 'task',
           sourceId: task.id,
           // A cron/system flow — no human actor (see stars-write.ts).
