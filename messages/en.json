@@ -173,6 +173,18 @@
       "you": "You",
       "noStars": "No one has earned any stars yet.",
       "starCount": "{count, plural, one {# star} other {# stars}}"
+    },
+    "growOrDie": {
+      "trigger": "Grow or Die",
+      "triggerAria": "“Grow or Die” — read the company core principle",
+      "eyebrow": "Core Principle",
+      "title": "“Grow or Die”",
+      "subtitle": "“Grow or cease to exist!”",
+      "p1": "This is the foundational principle behind everything our companies do.",
+      "p2": "We firmly believe that every person, every company, and every living thing is either growing or fading away.",
+      "p3": "The idea of “maintaining the status quo” is nothing more than empty talk.",
+      "p4": "Because the moment growth stops, decline begins.",
+      "close": "Close"
     }
   },
   "staff": {

@@ -173,6 +173,18 @@
       "you": "Siz",
       "noStars": "Hozircha hech kim yulduz to'plamagan.",
       "starCount": "{count} yulduz"
+    },
+    "growOrDie": {
+      "trigger": "Grow or Die",
+      "triggerAria": "“Grow or Die” — kompaniya asosiy tamoyilini o‘qish",
+      "eyebrow": "Asosiy tamoyil",
+      "title": "“Grow or Die”",
+      "subtitle": "“O‘sing yoki yo‘q bo‘ling!”",
+      "p1": "Bu — kompaniyalarimiz faoliyatidagi asosiy tamoyil.",
+      "p2": "Biz shunga qat’iy ishonamiz: har qanday inson, har qanday kompaniya va har qanday tirik mavjudot yo o‘sadi, yo so‘nadi.",
+      "p3": "“Mavjud holatni saqlab qolish” degan tushuncha esa shunchaki quruq safsatadan boshqa narsa emas.",
+      "p4": "Chunki o‘sishdan to‘xtash — ortga ketishning boshlanishidir.",
+      "close": "Yopish"
     }
   },
   "staff": {
