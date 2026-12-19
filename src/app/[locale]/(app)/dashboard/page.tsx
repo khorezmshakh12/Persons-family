@@ -4,6 +4,7 @@ import { CircleAlert, GraduationCap, ListTodo, Map, Star, SquareCheckBig, Target
 import { getAuthState } from '@/lib/auth/session';
 import { sql } from '@/lib/db/client';
 import { NewsSliderView } from '@/components/dashboard/news-slider';
+import { GrowOrDiePrinciple } from '@/components/dashboard/grow-or-die-principle';
 import { DashboardChecklist } from '@/components/checklist/dashboard-checklist';
 import { DashboardProgress } from '@/components/checklist/progress-board';
 import { loadChecklist } from '@/lib/checklist-data';
@@ -424,8 +425,9 @@ export default async function DashboardPage() {
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-[18px] px-4 pt-1 pb-7 sm:px-7">
       <div data-stagger className="grid grid-cols-1 items-start gap-[18px] xl:grid-cols-12">
-        {/* Main column: pulse -> needs attention -> work. */}
+        {/* Main column: core principle -> pulse -> needs attention -> work. */}
         <div className="flex min-w-0 flex-col gap-[18px] xl:col-span-8">
+          <GrowOrDiePrinciple />
           <Reveal fallback={<HeroAndKpiSkeleton />}>
             <HeroAndKpis viewer={viewer} firstName={profile!.first_name} />
           </Reveal>
